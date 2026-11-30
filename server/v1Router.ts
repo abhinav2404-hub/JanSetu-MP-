@@ -1,5 +1,4 @@
 import express, { type NextFunction, type Response } from 'express';
-import { eq } from 'drizzle-orm';
 import type {
   AlertLifecycleStatus,
   InterventionLifecycleStatus,
@@ -7,13 +6,13 @@ import type {
   PermissionCode,
   RoleCode,
 } from '../src/types/grievance.ts';
-import { db } from '../src/db/index.ts';
 import {
   approveOrRejectBatchInDb,
   createExportJobInDb,
   createIngestionBatchInDb,
   createTaxonomyCategoryInDb,
   ensureGovernanceSeeded,
+  findOfficerAccountByEmail,
   getPermissionsForRole,
   inviteOfficerAccountInDb,
   listAlertsFromDb,
@@ -32,7 +31,6 @@ import {
   updateRolePermissionsInDb,
   updateSystemSettingInDb,
 } from '../src/db/governanceRepo.ts';
-import { officerAccounts } from '../src/db/schema.ts';
 import {
   addAuditEntryInDb,
   getAuditLogsForExport,
@@ -82,13 +80,9 @@ async function resolveOfficerRoleCode(req: AuthRequest): Promise<RoleCode> {
   let dbRole: RoleCode = 'viewer';
 
   if (email) {
-    const rows = await db
-      .select()
-      .from(officerAccounts)
-      .where(eq(officerAccounts.email, email))
-      .limit(1);
-    if (rows[0]?.roleCode && VALID_ROLES.includes(rows[0].roleCode)) {
-      dbRole = rows[0].roleCode;
+    const account = await findOfficerAccountByEmail(email);
+    if (account?.roleCode && VALID_ROLES.includes(account.roleCode)) {
+      dbRole = account.roleCode;
     }
   }
 

@@ -16,7 +16,7 @@ import type {
   ReviewDecision,
   RootCauseCluster,
 } from '../types/grievance.ts';
-import { db } from './index.ts';
+import { db, isDatabaseConfigured } from './index.ts';
 import {
   auditLogs,
   chatMessages,
@@ -30,7 +30,107 @@ function formatUtcNow(): string {
   return `${now.toISOString().replace('T', ' ').slice(0, 16)} UTC`;
 }
 
+type SampleRow = typeof grievanceSamples.$inferSelect;
+type ClusterRow = typeof grievanceClusters.$inferSelect;
+type AuditRow = typeof auditLogs.$inferSelect;
+
+function mapSampleRow(s: SampleRow): DeidentifiedSample {
+  return {
+    ticketId: s.ticketId,
+    language: s.language,
+    block: s.block,
+    filedAt: s.filedAt,
+    reopenCount: s.reopenCount,
+    nearDuplicateGroupSize: s.nearDuplicateGroupSize,
+    redactedText: s.redactedText,
+    englishGloss: s.englishGloss,
+  };
+}
+
+function mapClusterRow(c: ClusterRow, samples: DeidentifiedSample[]): RootCauseCluster {
+  return {
+    id: c.id,
+    clusterCode: c.clusterCode,
+    title: c.title,
+    department: c.department,
+    taxonomyCategory: c.taxonomyCategory,
+    serviceStandard: c.serviceStandard,
+    district: c.district,
+    affectedBlocks: c.affectedBlocks,
+    ticketCount: c.ticketCount,
+    nearDuplicateCount: c.nearDuplicateCount,
+    repeatRatePct: c.repeatRatePct,
+    paperClosureRatePct: c.paperClosureRatePct,
+    avgTimeToIdentifyDays: c.avgTimeToIdentifyDays,
+    severity: c.severity,
+    rootCauseHypothesis: c.rootCauseHypothesis,
+    explainableSignals: c.explainableSignals,
+    recommendedIntervention: c.recommendedIntervention,
+    samples,
+    reviewDecision: c.reviewDecision,
+    officerFeedbackNote: c.officerFeedbackNote,
+    reviewedBy: c.reviewedBy ?? undefined,
+    reviewedAt: c.reviewedAt ?? undefined,
+    intervention: c.interventionData,
+    aiPreventiveMemo: c.aiPreventiveMemo ?? undefined,
+  };
+}
+
+function mapAuditRow(a: AuditRow): AuditEntry {
+  return {
+    id: a.id,
+    timestamp: a.timestampLabel,
+    actorRole: a.actorRole,
+    eventType: a.eventType,
+    targetId: a.targetId,
+    summary: a.summary,
+    guardrailCheck: a.guardrailCheck,
+  };
+}
+
+interface InMemoryChatRow {
+  id: number;
+  userUid: string;
+  role: 'user' | 'model';
+  mode: string;
+  content: string;
+  createdAt: Date;
+}
+
+const memPilot = {
+  seeded: false,
+  districts: [] as PilotStatePayload['districts'],
+  clusters: [] as RootCauseCluster[],
+  auditLog: [] as AuditEntry[],
+  chatByUid: new Map<string, InMemoryChatRow[]>(),
+  nextChatId: 1,
+};
+
+function ensureMemoryPilotSeeded(): void {
+  if (memPilot.seeded) return;
+  memPilot.districts = structuredClone(INITIAL_DISTRICTS);
+  memPilot.clusters = structuredClone(INITIAL_CLUSTERS);
+  memPilot.auditLog = structuredClone(INITIAL_AUDIT_LOG);
+  memPilot.seeded = true;
+}
+
+function buildMemoryPilotState(): PilotStatePayload {
+  ensureMemoryPilotSeeded();
+  return {
+    districts: structuredClone(memPilot.districts),
+    clusters: structuredClone(memPilot.clusters),
+    departmentSignals: INITIAL_DEPARTMENT_SIGNALS,
+    trendAlerts: INITIAL_TREND_ALERTS,
+    auditLog: structuredClone(memPilot.auditLog),
+    metrics: computeSummaryMetrics(memPilot.districts, memPilot.clusters),
+  };
+}
+
 export async function ensurePilotSeeded(): Promise<void> {
+  if (!isDatabaseConfigured) {
+    ensureMemoryPilotSeeded();
+    return;
+  }
   try {
     const existing = await db
       .select({ id: grievanceClusters.id })
@@ -122,6 +222,20 @@ export async function ensurePilotSeeded(): Promise<void> {
 export async function addAuditEntryInDb(
   entry: Omit<AuditEntry, 'id' | 'timestamp'> & { actorUid?: string }
 ): Promise<AuditEntry> {
+  if (!isDatabaseConfigured) {
+    ensureMemoryPilotSeeded();
+    const record: AuditEntry = {
+      id: `aud-${Date.now()}-${Math.floor(Math.random() * 900 + 100)}`,
+      timestamp: formatUtcNow(),
+      actorRole: entry.actorRole,
+      eventType: entry.eventType,
+      targetId: entry.targetId,
+      summary: entry.summary,
+      guardrailCheck: entry.guardrailCheck,
+    };
+    memPilot.auditLog.unshift(record);
+    return record;
+  }
   try {
     const id = `aud-${Date.now()}-${Math.floor(Math.random() * 900 + 100)}`;
     const timestampLabel = formatUtcNow();
@@ -230,6 +344,9 @@ export function computeSummaryMetrics(
 }
 
 export async function loadPilotStateFromDb(): Promise<PilotStatePayload> {
+  if (!isDatabaseConfigured) {
+    return buildMemoryPilotState();
+  }
   await ensurePilotSeeded();
   try {
     const [metricRows, clusterRows, sampleRows, auditRows] = await Promise.all([
@@ -249,16 +366,7 @@ export async function loadPilotStateFromDb(): Promise<PilotStatePayload> {
       if (!samplesByCluster[s.clusterId]) {
         samplesByCluster[s.clusterId] = [];
       }
-      samplesByCluster[s.clusterId].push({
-        ticketId: s.ticketId,
-        language: s.language,
-        block: s.block,
-        filedAt: s.filedAt,
-        reopenCount: s.reopenCount,
-        nearDuplicateGroupSize: s.nearDuplicateGroupSize,
-        redactedText: s.redactedText,
-        englishGloss: s.englishGloss,
-      });
+      samplesByCluster[s.clusterId].push(mapSampleRow(s));
     }
 
     const districts = INITIAL_DISTRICTS.map((d) => ({
@@ -266,42 +374,11 @@ export async function loadPilotStateFromDb(): Promise<PilotStatePayload> {
       totalSampleGrievances: metricById[d.id] ?? d.totalSampleGrievances,
     }));
 
-    const clusters: RootCauseCluster[] = clusterRows.map((c) => ({
-      id: c.id,
-      clusterCode: c.clusterCode,
-      title: c.title,
-      department: c.department,
-      taxonomyCategory: c.taxonomyCategory,
-      serviceStandard: c.serviceStandard,
-      district: c.district,
-      affectedBlocks: c.affectedBlocks,
-      ticketCount: c.ticketCount,
-      nearDuplicateCount: c.nearDuplicateCount,
-      repeatRatePct: c.repeatRatePct,
-      paperClosureRatePct: c.paperClosureRatePct,
-      avgTimeToIdentifyDays: c.avgTimeToIdentifyDays,
-      severity: c.severity,
-      rootCauseHypothesis: c.rootCauseHypothesis,
-      explainableSignals: c.explainableSignals,
-      recommendedIntervention: c.recommendedIntervention,
-      samples: samplesByCluster[c.id] ?? [],
-      reviewDecision: c.reviewDecision,
-      officerFeedbackNote: c.officerFeedbackNote,
-      reviewedBy: c.reviewedBy ?? undefined,
-      reviewedAt: c.reviewedAt ?? undefined,
-      intervention: c.interventionData,
-      aiPreventiveMemo: c.aiPreventiveMemo ?? undefined,
-    }));
+    const clusters: RootCauseCluster[] = clusterRows.map((c) =>
+      mapClusterRow(c, samplesByCluster[c.id] ?? [])
+    );
 
-    const auditLog: AuditEntry[] = auditRows.map((a) => ({
-      id: a.id,
-      timestamp: a.timestampLabel,
-      actorRole: a.actorRole,
-      eventType: a.eventType,
-      targetId: a.targetId,
-      summary: a.summary,
-      guardrailCheck: a.guardrailCheck,
-    }));
+    const auditLog: AuditEntry[] = auditRows.map(mapAuditRow);
 
     return {
       districts,
@@ -320,6 +397,11 @@ export async function loadPilotStateFromDb(): Promise<PilotStatePayload> {
 export async function getClusterByIdFromDb(
   clusterId: string
 ): Promise<RootCauseCluster | null> {
+  if (!isDatabaseConfigured) {
+    ensureMemoryPilotSeeded();
+    const found = memPilot.clusters.find((c) => c.id === clusterId);
+    return found ? structuredClone(found) : null;
+  }
   await ensurePilotSeeded();
   try {
     const rows = await db
@@ -336,41 +418,7 @@ export async function getClusterByIdFromDb(
       .where(eq(grievanceSamples.clusterId, clusterId))
       .orderBy(desc(grievanceSamples.id));
 
-    return {
-      id: c.id,
-      clusterCode: c.clusterCode,
-      title: c.title,
-      department: c.department,
-      taxonomyCategory: c.taxonomyCategory,
-      serviceStandard: c.serviceStandard,
-      district: c.district,
-      affectedBlocks: c.affectedBlocks,
-      ticketCount: c.ticketCount,
-      nearDuplicateCount: c.nearDuplicateCount,
-      repeatRatePct: c.repeatRatePct,
-      paperClosureRatePct: c.paperClosureRatePct,
-      avgTimeToIdentifyDays: c.avgTimeToIdentifyDays,
-      severity: c.severity,
-      rootCauseHypothesis: c.rootCauseHypothesis,
-      explainableSignals: c.explainableSignals,
-      recommendedIntervention: c.recommendedIntervention,
-      samples: samples.map((s) => ({
-        ticketId: s.ticketId,
-        language: s.language,
-        block: s.block,
-        filedAt: s.filedAt,
-        reopenCount: s.reopenCount,
-        nearDuplicateGroupSize: s.nearDuplicateGroupSize,
-        redactedText: s.redactedText,
-        englishGloss: s.englishGloss,
-      })),
-      reviewDecision: c.reviewDecision,
-      officerFeedbackNote: c.officerFeedbackNote,
-      reviewedBy: c.reviewedBy ?? undefined,
-      reviewedAt: c.reviewedAt ?? undefined,
-      intervention: c.interventionData,
-      aiPreventiveMemo: c.aiPreventiveMemo ?? undefined,
-    };
+    return mapClusterRow(c, samples.map(mapSampleRow));
   } catch (error) {
     console.error('Database getClusterById failed:', error);
     throw new Error('Failed to retrieve root-cause cluster.', { cause: error });
@@ -384,6 +432,27 @@ export async function saveClusterReviewInDb(params: {
   actorRole: string;
   actorUid?: string;
 }): Promise<PilotStatePayload | null> {
+  if (!isDatabaseConfigured) {
+    ensureMemoryPilotSeeded();
+    const cluster = memPilot.clusters.find((c) => c.id === params.clusterId);
+    if (!cluster) return null;
+    cluster.reviewDecision = params.decision;
+    cluster.officerFeedbackNote = params.officerFeedbackNote;
+    cluster.reviewedBy = params.actorRole;
+    cluster.reviewedAt = new Date().toISOString().slice(0, 10);
+    await addAuditEntryInDb({
+      actorRole: params.actorRole,
+      actorUid: params.actorUid,
+      eventType: 'OFFICER_REVIEW',
+      targetId: cluster.clusterCode,
+      summary: `Marked cluster ${cluster.clusterCode} as "${params.decision.toUpperCase()}"${
+        params.officerFeedbackNote ? `: ${params.officerFeedbackNote}` : '.'
+      }`,
+      guardrailCheck:
+        'Officer feedback loop logged; advisory model output calibrated without adverse action.',
+    });
+    return buildMemoryPilotState();
+  }
   await ensurePilotSeeded();
   try {
     const existing = await db
@@ -431,6 +500,22 @@ export async function savePreventiveMemoInDb(params: {
   actorRole: string;
   actorUid?: string;
 }): Promise<PilotStatePayload | null> {
+  if (!isDatabaseConfigured) {
+    ensureMemoryPilotSeeded();
+    const cluster = memPilot.clusters.find((c) => c.id === params.clusterId);
+    if (!cluster) return null;
+    cluster.aiPreventiveMemo = params.memo;
+    await addAuditEntryInDb({
+      actorRole: params.actorRole,
+      actorUid: params.actorUid,
+      eventType: 'PREVENTIVE_MEMO',
+      targetId: cluster.clusterCode,
+      summary: `Generated bilingual Hindi/English Preventive Action Brief for ${cluster.clusterCode}.`,
+      guardrailCheck:
+        'Memo restricted to operational & preventive steps; zero punitive phrasing.',
+    });
+    return buildMemoryPilotState();
+  }
   try {
     const rows = await db
       .select()
@@ -472,6 +557,34 @@ export async function saveInterventionStatusInDb(params: {
   actorRole: string;
   actorUid?: string;
 }): Promise<PilotStatePayload | null> {
+  if (!isDatabaseConfigured) {
+    ensureMemoryPilotSeeded();
+    const cluster = memPilot.clusters.find((c) => c.id === params.clusterId);
+    if (!cluster) return null;
+    cluster.intervention = {
+      ...cluster.intervention,
+      status: params.status,
+      notes: params.notes ? params.notes : cluster.intervention.notes,
+      postActionRepeatDeltaPct:
+        params.status === 'verified_closed' &&
+        !cluster.intervention.postActionRepeatDeltaPct
+          ? -Number((cluster.intervention.expectedRepeatReductionPct * 0.85).toFixed(1))
+          : cluster.intervention.postActionRepeatDeltaPct,
+    };
+    if (params.status === 'verified_closed') {
+      cluster.severity = 'stabilizing';
+    }
+    await addAuditEntryInDb({
+      actorRole: params.actorRole,
+      actorUid: params.actorUid,
+      eventType: 'INTERVENTION_STATUS',
+      targetId: cluster.intervention.id,
+      summary: `Updated intervention "${cluster.intervention.title}" (${cluster.clusterCode}) to ${params.status.replace('_', ' ')}.`,
+      guardrailCheck:
+        'Action closure verified against service standard; outcome tracked at cluster level.',
+    });
+    return buildMemoryPilotState();
+  }
   await ensurePilotSeeded();
   try {
     const rows = await db
@@ -529,6 +642,113 @@ export async function commitAnalyzedGrievanceInDb(params: {
   actorRole: string;
   actorUid?: string;
 }): Promise<PilotStatePayload> {
+  if (!isDatabaseConfigured) {
+    ensureMemoryPilotSeeded();
+    const safeDistrict = params.district || 'Sehore';
+    const safeBlock = params.block || 'Ashta';
+    const ticketId = `CM181-${safeDistrict.slice(0, 2).toUpperCase()}-${Math.floor(
+      91000 + Math.random() * 8999
+    )}`;
+    const today = new Date().toISOString().slice(0, 10);
+    const matched = params.analysis.matchedClusterId
+      ? memPilot.clusters.find((c) => c.id === params.analysis.matchedClusterId)
+      : undefined;
+
+    if (matched) {
+      if (!matched.affectedBlocks.includes(safeBlock)) {
+        matched.affectedBlocks.push(safeBlock);
+      }
+      if (params.analysis.duplicateLikelihood !== 'Low (Novel Issue)') {
+        matched.nearDuplicateCount += 1;
+      }
+      matched.ticketCount += 1;
+      matched.samples.unshift({
+        ticketId,
+        language: params.analysis.languageDetected,
+        block: safeBlock,
+        filedAt: today,
+        reopenCount:
+          params.analysis.duplicateLikelihood === 'High (Near-Duplicate)' ? 2 : 1,
+        nearDuplicateGroupSize:
+          params.analysis.duplicateLikelihood === 'High (Near-Duplicate)' ? 5 : 2,
+        redactedText: params.analysis.redactedText,
+        englishGloss: params.analysis.normalizedEnglishSummary,
+      });
+      await addAuditEntryInDb({
+        actorRole: params.actorRole,
+        actorUid: params.actorUid,
+        eventType: 'NLP_TAXONOMY_CLUSTER',
+        targetId: matched.clusterCode,
+        summary: `Officer linked de-identified ticket ${ticketId} (${safeBlock}) into cluster ${matched.clusterCode}.`,
+        guardrailCheck: 'Human officer confirmed cluster linkage; de-identified sample stored.',
+      });
+    } else {
+      const nextNum = String(memPilot.clusters.length + 1).padStart(2, '0');
+      const newId = `rc-new-${Date.now()}`;
+      const newCode = `RC-NEW-${nextNum}`;
+      memPilot.clusters.unshift({
+        id: newId,
+        clusterCode: newCode,
+        title: params.analysis.taxonomyCategory,
+        department: params.analysis.department,
+        taxonomyCategory: params.analysis.taxonomyCategory,
+        serviceStandard: params.analysis.serviceStandard,
+        district: safeDistrict,
+        affectedBlocks: [safeBlock],
+        ticketCount: 1,
+        nearDuplicateCount:
+          params.analysis.duplicateLikelihood === 'Low (Novel Issue)' ? 0 : 1,
+        repeatRatePct: 18.0,
+        paperClosureRatePct: 85.0,
+        avgTimeToIdentifyDays: 1.5,
+        severity: 'emerging_spike',
+        rootCauseHypothesis: params.analysis.rootCauseHypothesis,
+        explainableSignals: [
+          params.analysis.confidenceRationale,
+          params.analysis.repeatRiskReason,
+        ],
+        recommendedIntervention: params.analysis.recommendedPreventiveAction,
+        samples: [
+          {
+            ticketId,
+            language: params.analysis.languageDetected,
+            block: safeBlock,
+            filedAt: today,
+            reopenCount: 1,
+            nearDuplicateGroupSize: 1,
+            redactedText: params.analysis.redactedText,
+            englishGloss: params.analysis.normalizedEnglishSummary,
+          },
+        ],
+        reviewDecision: 'pending',
+        officerFeedbackNote: '',
+        intervention: {
+          id: `int-${Date.now()}`,
+          title: params.analysis.recommendedPreventiveAction.slice(0, 90),
+          ownerRole: `Nodal Officer (${params.analysis.department})`,
+          serviceStandardRef: params.analysis.serviceStandard.slice(0, 32),
+          status: 'proposed',
+          dueDate: '2026-12-18',
+          expectedRepeatReductionPct: 35,
+          notes: 'Created from officer-verified intake analysis.',
+        },
+      });
+      await addAuditEntryInDb({
+        actorRole: params.actorRole,
+        actorUid: params.actorUid,
+        eventType: 'NLP_TAXONOMY_CLUSTER',
+        targetId: newCode,
+        summary: `Officer logged emerging pattern ${newCode} (${safeDistrict}/${safeBlock}) for preventive review.`,
+        guardrailCheck: 'Advisory pattern created with human confirmation; PII masked.',
+      });
+    }
+
+    const districtObj = memPilot.districts.find((d) => d.name === safeDistrict);
+    if (districtObj) {
+      districtObj.totalSampleGrievances += 1;
+    }
+    return buildMemoryPilotState();
+  }
   await ensurePilotSeeded();
   try {
     const safeDistrict = params.district || 'Sehore';
@@ -674,21 +894,17 @@ export async function commitAnalyzedGrievanceInDb(params: {
 }
 
 export async function getAuditLogsForExport(): Promise<AuditEntry[]> {
+  if (!isDatabaseConfigured) {
+    ensureMemoryPilotSeeded();
+    return structuredClone(memPilot.auditLog);
+  }
   await ensurePilotSeeded();
   try {
     const rows = await db
       .select()
       .from(auditLogs)
       .orderBy(desc(auditLogs.createdAt));
-    return rows.map((a) => ({
-      id: a.id,
-      timestamp: a.timestampLabel,
-      actorRole: a.actorRole,
-      eventType: a.eventType,
-      targetId: a.targetId,
-      summary: a.summary,
-      guardrailCheck: a.guardrailCheck,
-    }));
+    return rows.map(mapAuditRow);
   } catch (error) {
     console.error('Database audit export failed:', error);
     throw new Error('Failed to export audit logs.', { cause: error });
@@ -696,6 +912,9 @@ export async function getAuditLogsForExport(): Promise<AuditEntry[]> {
 }
 
 export async function getChatHistoryFromDb(userUid: string) {
+  if (!isDatabaseConfigured) {
+    return (memPilot.chatByUid.get(userUid) ?? []).slice(-40);
+  }
   try {
     return await db
       .select()
@@ -715,6 +934,30 @@ export async function appendChatTurnInDb(params: {
   userText: string;
   modelText: string;
 }) {
+  if (!isDatabaseConfigured) {
+    const list = memPilot.chatByUid.get(params.userUid) ?? [];
+    const now = new Date();
+    list.push(
+      {
+        id: memPilot.nextChatId++,
+        userUid: params.userUid,
+        role: 'user',
+        mode: params.mode,
+        content: params.userText,
+        createdAt: now,
+      },
+      {
+        id: memPilot.nextChatId++,
+        userUid: params.userUid,
+        role: 'model',
+        mode: params.mode,
+        content: params.modelText,
+        createdAt: now,
+      }
+    );
+    memPilot.chatByUid.set(params.userUid, list.slice(-40));
+    return;
+  }
   try {
     await db.insert(chatMessages).values([
       {
@@ -737,6 +980,10 @@ export async function appendChatTurnInDb(params: {
 }
 
 export async function clearChatHistoryInDb(userUid: string) {
+  if (!isDatabaseConfigured) {
+    memPilot.chatByUid.delete(userUid);
+    return;
+  }
   try {
     await db.delete(chatMessages).where(eq(chatMessages.userUid, userUid));
   } catch (error) {

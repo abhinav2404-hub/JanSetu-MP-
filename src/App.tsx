@@ -101,14 +101,12 @@ function PilotWorkspace({
   activeRoleCode,
   onChangeRoleCode,
   mapsReady,
-  darkMode,
   themeMode,
   onChangeThemeMode,
 }: {
   activeRoleCode: RoleCode;
   onChangeRoleCode: (role: RoleCode) => void;
   mapsReady: boolean;
-  darkMode: boolean;
   themeMode: 'light' | 'dark' | 'system';
   onChangeThemeMode: (mode: 'light' | 'dark' | 'system') => void;
 }) {
@@ -376,7 +374,6 @@ function PilotWorkspace({
               if (note) setPreviewLabel(note);
               setHasEnteredPortal(true);
             }}
-            darkMode={darkMode}
             themeMode={themeMode}
             onChangeThemeMode={onChangeThemeMode}
           />
@@ -434,7 +431,6 @@ function PilotWorkspace({
         onSelectView={setActiveView}
         onOpenMobileMenu={() => setIsMobileMenuOpen(true)}
         onReturnToGate={() => setHasEnteredPortal(false)}
-        darkMode={darkMode}
         themeMode={themeMode}
         onChangeThemeMode={onChangeThemeMode}
       />
@@ -708,21 +704,15 @@ export default function App() {
   const [themeMode, setThemeMode] = useState<'light' | 'dark' | 'system'>(() => {
     return (localStorage.getItem('jansetu_theme_mode') as 'light' | 'dark' | 'system') || 'system';
   });
-  const [darkMode, setDarkMode] = useState<boolean>(() => {
-    if (themeMode === 'dark') return true;
-    if (themeMode === 'light') return false;
-    return window.matchMedia('(prefers-color-scheme: dark)').matches;
-  });
 
   useEffect(() => {
     localStorage.setItem('jansetu_theme_mode', themeMode);
-    const computeDark = () => {
-      if (themeMode === 'dark') return true;
-      if (themeMode === 'light') return false;
-      return window.matchMedia('(prefers-color-scheme: dark)').matches;
-    };
-    const isDark = computeDark();
-    setDarkMode(isDark);
+    const isDark =
+      themeMode === 'dark'
+        ? true
+        : themeMode === 'light'
+          ? false
+          : window.matchMedia('(prefers-color-scheme: dark)').matches;
     document.documentElement.classList.toggle('dark', isDark);
   }, [themeMode]);
 
@@ -730,7 +720,6 @@ export default function App() {
     if (themeMode !== 'system') return;
     const mq = window.matchMedia('(prefers-color-scheme: dark)');
     const handler = (e: MediaQueryListEvent) => {
-      setDarkMode(e.matches);
       document.documentElement.classList.toggle('dark', e.matches);
     };
     mq.addEventListener('change', handler);
@@ -763,7 +752,6 @@ export default function App() {
             activeRoleCode={activeRoleCode}
             onChangeRoleCode={setActiveRoleCode}
             mapsReady={Boolean(mapsApiKey)}
-            darkMode={darkMode}
             themeMode={themeMode}
             onChangeThemeMode={setThemeMode}
           />

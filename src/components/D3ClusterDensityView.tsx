@@ -123,7 +123,7 @@ export const D3ClusterDensityView: React.FC<D3ClusterDensityViewProps> = ({
       .attr('stroke-width', 2)
       .style('cursor', 'pointer')
       .on('mouseover', (event, d) => {
-        d3.select(event.currentTarget as any).attr('fill-opacity', 1).attr('stroke', '#0F353A');
+        d3.select(event.currentTarget as SVGCircleElement).attr('fill-opacity', 1).attr('stroke', '#0F353A');
         tooltip
           .style('visibility', 'visible')
           .html(
@@ -136,7 +136,7 @@ export const D3ClusterDensityView: React.FC<D3ClusterDensityViewProps> = ({
           .style('left', `${event.pageX + 15}px`);
       })
       .on('mouseout', (event) => {
-        d3.select(event.currentTarget as any).attr('fill-opacity', 0.78).attr('stroke', '#ffffff');
+        d3.select(event.currentTarget as SVGCircleElement).attr('fill-opacity', 0.78).attr('stroke', '#ffffff');
         tooltip.style('visibility', 'hidden');
       })
       .on('click', (_, d) => {

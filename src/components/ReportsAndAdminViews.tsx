@@ -362,7 +362,7 @@ export const AdminView: React.FC<{
             <h3 className="font-display text-sm font-bold text-[#0F353A] dark:text-slate-100">
               Invite / Provision Officer Account
             </h3>
-            <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
+            <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-6">
               <input
                 type="email"
                 required
@@ -397,6 +397,19 @@ export const AdminView: React.FC<{
                 placeholder="Department Scope"
                 className="rounded-xl border border-[#DDD7C8] bg-white px-3 py-2 text-xs dark:border-[#24434A] dark:bg-[#0D2126] dark:text-slate-200"
               />
+              <select
+                aria-label="District Scope"
+                value={inviteDist}
+                onChange={(e) => setInviteDist(e.target.value)}
+                className="rounded-xl border border-[#DDD7C8] bg-white px-3 py-2 text-xs dark:border-[#24434A] dark:bg-[#0D2126] dark:text-slate-200"
+              >
+                <option value="All 5 Pilot Districts">All 5 Pilot Districts</option>
+                {districts.map((d) => (
+                  <option key={d.id} value={d.name}>
+                    {d.name}
+                  </option>
+                ))}
+              </select>
               <button
                 type="submit"
                 disabled={busy}

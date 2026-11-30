@@ -9,7 +9,6 @@ import type {
   PreventiveInterventionRecord,
 } from '../types/grievance';
 import { ChartCardFrame, exportRowsCsv } from './AnalyticsCharts';
-import { OutcomeAfterArt, OutcomeBeforeArt } from './CivicBrandArt';
 
 const ALERT_STATUSES: AlertLifecycleStatus[] = [
   'new',

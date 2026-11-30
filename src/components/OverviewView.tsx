@@ -31,7 +31,7 @@ import type {
 } from '../types/grievance';
 import { motion } from 'framer-motion';
 import { DepartmentDonutSvg } from './AnalyticsCharts';
-import { AiCircuitVisual, CivicNewsCardArt } from './CivicBrandArt';
+import { AiCircuitVisual } from './CivicBrandArt';
 import { useLanguage } from './LanguageProvider';
 
 interface OverviewViewProps {

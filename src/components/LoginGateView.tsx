@@ -15,7 +15,7 @@ import {
 } from 'lucide-react';
 import { INDIAN_LANGUAGES, type IndianLanguageCode } from '../i18n/indianLanguages';
 import type { RoleCode, RoleDefinition } from '../types/grievance';
-import { JanSetuLogoEmblem, LoginHeroArtwork } from './CivicBrandArt';
+import { JanSetuLogoEmblem } from './CivicBrandArt';
 import { useFirebaseAuth } from './FirebaseProvider';
 import { useLanguage } from './LanguageProvider';
 import { Login3DBackground } from './Login3DBackground';
@@ -26,7 +26,6 @@ interface LoginGateViewProps {
   activeRoleCode: RoleCode;
   onChangeRoleCode: (code: RoleCode) => void;
   onEnterPortal: (profileNote?: string) => void;
-  darkMode: boolean;
   themeMode: 'light' | 'dark' | 'system';
   onChangeThemeMode: (mode: 'light' | 'dark' | 'system') => void;
 }
@@ -61,7 +60,6 @@ export const LoginGateView: React.FC<LoginGateViewProps> = ({
   activeRoleCode,
   onChangeRoleCode,
   onEnterPortal,
-  darkMode,
   themeMode,
   onChangeThemeMode,
 }) => {

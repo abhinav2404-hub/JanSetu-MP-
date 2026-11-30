@@ -150,7 +150,16 @@ Analyze the grievance and return structured JSON classifying the department, Lok
     },
   });
 
-  const parsed = JSON.parse((response.text ?? '{}').trim());
+  const rawJson = (response.text ?? '{}')
+    .trim()
+    .replace(/^```(?:json)?\s*/i, '')
+    .replace(/\s*```$/, '');
+  let parsed: Record<string, string>;
+  try {
+    parsed = JSON.parse(rawJson) as Record<string, string>;
+  } catch (err) {
+    throw new Error('Model returned malformed structured classification JSON.', { cause: err });
+  }
 
   const validLang =
     parsed.languageDetected === 'Hindi' ||

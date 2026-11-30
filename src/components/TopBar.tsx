@@ -27,7 +27,6 @@ interface TopBarProps {
   onSelectView: (view: ViewId) => void;
   onOpenMobileMenu: () => void;
   onReturnToGate: () => void;
-  darkMode: boolean;
   themeMode: 'light' | 'dark' | 'system';
   onChangeThemeMode: (mode: 'light' | 'dark' | 'system') => void;
 }
@@ -39,7 +38,6 @@ export const TopBar: React.FC<TopBarProps> = ({
   onSelectView,
   onOpenMobileMenu,
   onReturnToGate,
-  darkMode,
   themeMode,
   onChangeThemeMode,
 }) => {

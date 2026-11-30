@@ -8,7 +8,7 @@ function RotatingGeometry() {
   const torusRef = useRef<THREE.Mesh>(null);
   const ringRef = useRef<THREE.Mesh>(null);
 
-  useFrame((state, delta) => {
+  useFrame((_state, delta) => {
     if (meshRef.current) {
       meshRef.current.rotation.x += delta * 0.15;
       meshRef.current.rotation.y += delta * 0.2;
@@ -60,7 +60,7 @@ function RotatingGeometry() {
 function SubtleBackgroundGrid() {
   const pointsRef = useRef<THREE.Points>(null);
 
-  useFrame((state, delta) => {
+  useFrame((_state, delta) => {
     if (pointsRef.current) {
       pointsRef.current.rotation.y += delta * 0.03;
     }

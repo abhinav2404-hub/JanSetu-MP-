@@ -70,10 +70,15 @@ export function redactPii(rawText: string): RedactionResult {
   // 7. House / Plot / Door number specificity -> aggregate to block level
   track(
     'House / Street Address',
-    text.replace(
-      /\b(?:House|Plot|H\.No\.?|Ward\s*No\.?|मकान\s*नंबर|मकान\s*नं\.?)\s*:?\s*[A-Za-z0-9/-]+/gi,
-      '[BLOCK_LEVEL_ONLY]'
-    )
+    text
+      .replace(
+        /\b(?:House(?:\s*No\.?)?|Plot(?:\s*No\.?)?|H\.No\.?|Ward\s*No\.?)\s*:?\s*[A-Za-z0-9/-]+/gi,
+        '[BLOCK_LEVEL_ONLY]'
+      )
+      .replace(
+        /(^|[\s,।|])(?:मकान\s*(?:नंबर|नं\.?))\s*:?\s*[A-Za-z0-9\u0900-\u097F/-]+/g,
+        '$1[BLOCK_LEVEL_ONLY]'
+      )
   );
 
   const redactionsApplied = Object.entries(counts).map(
