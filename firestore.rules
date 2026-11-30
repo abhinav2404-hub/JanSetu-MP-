@@ -1,0 +1,132 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Hardened reusable primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isVerifiedUser() && request.auth.uid == userId;
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'email', 'officerRole', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'officerRole', 'createdAt', 'updatedAt'])
+        && data.uid is string
+        && data.uid == userId
+        && data.uid == request.auth.uid
+        && data.uid.size() >= 1 && data.uid.size() <= 128
+        && data.email is string
+        && data.email.size() >= 3 && data.email.size() <= 254
+        && (!('displayName' in data) || (data.displayName is string && data.displayName.size() <= 120))
+        && data.officerRole is string
+        && data.officerRole.size() >= 2 && data.officerRole.size() <= 100
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidOfficerNote(data, userId) {
+      return data.keys().hasAll(['uid', 'district', 'block', 'clusterId', 'noteText', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'district', 'block', 'clusterId', 'noteText', 'createdAt', 'updatedAt'])
+        && data.uid is string
+        && data.uid == userId
+        && data.uid == request.auth.uid
+        && data.uid.size() >= 1 && data.uid.size() <= 128
+        && data.district is string && data.district.size() >= 2 && data.district.size() <= 64
+        && data.block is string && data.block.size() >= 2 && data.block.size() <= 80
+        && data.clusterId is string && data.clusterId.size() >= 2 && data.clusterId.size() <= 64
+        && data.noteText is string && data.noteText.size() >= 4 && data.noteText.size() <= 1200
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSavedBookmark(data, userId) {
+      return data.keys().hasAll(['uid', 'targetId', 'label', 'viewType', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'targetId', 'label', 'viewType', 'createdAt'])
+        && data.uid is string
+        && data.uid == userId
+        && data.uid == request.auth.uid
+        && data.uid.size() >= 1 && data.uid.size() <= 128
+        && data.targetId is string && data.targetId.size() >= 1 && data.targetId.size() <= 64
+        && data.label is string && data.label.size() >= 1 && data.label.size() <= 160
+        && data.viewType in ['cluster', 'district']
+        && data.createdAt is timestamp;
+    }
+
+    // PII-isolated private officer profile
+    match /users/{userId}/private/profile {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'officerRole', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // Officer inspection notes (strictly owner-scoped, enforced on list via resource.data)
+    match /users/{userId}/notes/{noteId} {
+      allow get: if isValidId(userId) && isValidId(noteId) && isOwner(userId);
+      allow list: if isValidId(userId) && isOwner(userId) && existing().uid == request.auth.uid;
+      allow create: if isValidId(userId)
+        && isValidId(noteId)
+        && isOwner(userId)
+        && isValidOfficerNote(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isValidId(noteId)
+        && isOwner(userId)
+        && isValidOfficerNote(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['noteText', 'district', 'block', 'clusterId', 'updatedAt']);
+      allow delete: if isValidId(userId) && isValidId(noteId) && isOwner(userId);
+    }
+
+    // Officer saved bookmarks
+    match /users/{userId}/bookmarks/{bookmarkId} {
+      allow get: if isValidId(userId) && isValidId(bookmarkId) && isOwner(userId);
+      allow list: if isValidId(userId) && isOwner(userId) && existing().uid == request.auth.uid;
+      allow create: if isValidId(userId)
+        && isValidId(bookmarkId)
+        && isOwner(userId)
+        && isValidSavedBookmark(incoming(), userId)
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(userId) && isValidId(bookmarkId) && isOwner(userId);
+    }
+  }
+}

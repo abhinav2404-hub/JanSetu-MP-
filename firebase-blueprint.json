@@ -1,0 +1,132 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "Officer Private Profile",
+      "description": "Private officer account profile isolated under the user's private path.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Authentication UID of the officer",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Verified officer email address",
+          "maxLength": 254
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Officer display name",
+          "maxLength": 120
+        },
+        "officerRole": {
+          "type": "string",
+          "description": "Assigned PSMD or district reviewer role",
+          "maxLength": 100
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp"
+        }
+      },
+      "required": ["uid", "email", "officerRole", "createdAt", "updatedAt"]
+    },
+    "OfficerNote": {
+      "title": "Officer Field Inspection Note",
+      "description": "De-identified field verification note attached to a district, block, or cluster.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "district": {
+          "type": "string",
+          "description": "Aggregated pilot district name",
+          "maxLength": 64
+        },
+        "block": {
+          "type": "string",
+          "description": "Aggregated block or tehsil name",
+          "maxLength": 80
+        },
+        "clusterId": {
+          "type": "string",
+          "description": "Linked root-cause cluster ID",
+          "maxLength": 64
+        },
+        "noteText": {
+          "type": "string",
+          "description": "Operational preventive field note without citizen PII",
+          "minLength": 4,
+          "maxLength": 1200
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "district", "block", "clusterId", "noteText", "createdAt", "updatedAt"]
+    },
+    "SavedBookmark": {
+      "title": "Officer Cluster Bookmark",
+      "description": "Saved cluster or hotspot bookmark for rapid officer follow-up.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "targetId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "viewType": {
+          "type": "string",
+          "enum": ["cluster", "district"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "targetId", "label", "viewType", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/private/profile": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Strictly owner-only private officer profile containing email PII."
+    },
+    "/users/{userId}/notes/{noteId}": {
+      "schema": { "$ref": "#/entities/OfficerNote" },
+      "description": "Owner-scoped operational field notes anchored to district/block/cluster."
+    },
+    "/users/{userId}/bookmarks/{bookmarkId}": {
+      "schema": { "$ref": "#/entities/SavedBookmark" },
+      "description": "Owner-scoped saved bookmarks for clusters or districts."
+    }
+  }
+}

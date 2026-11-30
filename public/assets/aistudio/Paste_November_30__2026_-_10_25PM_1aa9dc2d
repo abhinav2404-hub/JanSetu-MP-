@@ -1,0 +1,1046 @@
+# JANMIND AI — COMPLETE TWO-SIDED PUBLIC GOVERNANCE PLATFORM
+## Master Website Enhancement and Development Prompt for Google AI Studio
+
+Act as a senior product architect, government digital-service UX designer, full-stack engineer, AI/ML engineer, database architect and accessibility specialist.
+
+I am developing JANMIND AI, a preventive governance and public grievance intelligence platform.
+
+I want to transform the existing website into a complete, professional, highly user-friendly public governance platform that can be used by:
+
+1. Ordinary Indian citizens with limited technical knowledge.
+2. Government officers and administrative personnel.
+3. Department administrators.
+4. District-level administrators.
+5. Senior government decision-makers.
+6. Platform administrators and authorised analysts.
+
+IMPORTANT: Do not build this as only an analytics dashboard. Build two connected experiences: a Citizen Portal and a Government Administration Portal.
+
+The system must have a shared, secure backend, but separate interfaces, permissions, navigation and workflows for different user types.
+
+Do not destroy the existing working application. First inspect the current project, understand its architecture, identify existing pages and functionality, and improve it without unnecessarily replacing working code.
+
+---
+
+# PART 1 — PRODUCT IDENTITY AND PURPOSE
+
+Product name: JANMIND AI
+
+Product category: Preventive Governance Intelligence and Citizen Grievance Management Platform.
+
+Primary objective:
+
+Help public administration move from reactive grievance handling towards preventive, evidence-based governance.
+
+The platform should:
+
+- Collect and organise grievance information.
+- Understand citizen complaints in Hindi, English and mixed-language text.
+- Classify complaints into appropriate categories and departments.
+- Identify repeated and similar grievances.
+- Detect emerging issues across districts and departments.
+- Identify patterns that may indicate underlying service-delivery problems.
+- Generate explainable root-cause hypotheses.
+- Recommend preventive administrative actions.
+- Allow authorised officers to review and approve actions.
+- Track implementation and outcomes.
+- Improve transparency and service delivery.
+- Give citizens an accessible way to interact with grievance services.
+
+Never represent JANMIND AI as an officially approved government platform unless formal approval is provided. Do not use government logos, seals or official identity marks without authorisation.
+
+---
+
+# PART 2 — TWO DISTINCT USER EXPERIENCES
+
+## A. CITIZEN PORTAL
+
+Create a separate, highly accessible public-facing portal.
+
+The citizen interface should be understandable to someone who has never used an AI application or government analytics system.
+
+Its design must be simple, clean, trustworthy and mobile-first.
+
+### Citizen homepage
+
+Include:
+
+1. JANMIND AI logo and name.
+2. Hindi / English language selector.
+3. Home.
+4. Register a Grievance.
+5. Track Grievance.
+6. Government Services.
+7. Frequently Asked Questions.
+8. Help and Support.
+9. Login / Register.
+10. Accessibility options.
+
+Hero section:
+
+Headline: Your Voice. Better Governance.
+
+Supporting text: A simple way to submit grievances, follow their progress and help identify recurring public-service problems.
+
+Primary actions:
+- Submit a Grievance.
+- Track Your Grievance.
+
+Secondary information:
+- How the grievance process works.
+- What happens after submission.
+- How citizen feedback supports improvement.
+
+### Citizen grievance registration
+
+Build a step-by-step form.
+
+Step 1: Basic information
+- Name, if required by the approved process.
+- Contact information, if required.
+- Preferred language.
+- Consent and privacy notice.
+
+Step 2: Grievance information
+- Complaint title.
+- Detailed description.
+- Department.
+- Complaint category.
+- Subcategory.
+- Date of incident.
+- District.
+- Block / tehsil.
+- Village / ward, where applicable.
+
+Step 3: Supporting evidence
+- Photograph upload.
+- PDF upload.
+- Document upload.
+- File validation.
+- File size and type restrictions.
+
+Step 4: Review and submission
+- Show all entered information.
+- Allow correction.
+- Confirm consent.
+- Submit the grievance.
+
+After submission:
+- Generate a unique reference number.
+- Display confirmation.
+- Show next steps.
+- Provide grievance tracking access.
+
+Do not expose private grievance details publicly.
+
+### Citizen grievance tracking
+
+Create a clean tracking page with:
+
+- Reference number input.
+- Secure identity verification where required.
+- Current grievance status.
+- Submission date.
+- Department.
+- Last updated date.
+- Current processing stage.
+- Relevant status messages.
+- Expected timeline only when supported by an approved service standard.
+- Appeal or escalation instructions where available.
+
+Use understandable status labels:
+
+Submitted
+Under Review
+Assigned
+Action in Progress
+Awaiting Information
+Resolved
+Closed
+Reopened
+
+Do not claim a complaint has been resolved until the authorised workflow records that outcome.
+
+### Citizen dashboard
+
+For logged-in users, provide:
+
+- Total submitted grievances.
+- Active grievances.
+- Resolved grievances.
+- Recently updated cases.
+- Notifications.
+- Feedback history.
+- Profile and privacy settings.
+
+Only display information belonging to the authenticated citizen.
+
+### Government services directory
+
+Create a searchable directory of government services.
+
+Each service entry can contain:
+- Service name.
+- Responsible department.
+- Eligibility criteria.
+- Required documents.
+- Application procedure.
+- Official application URL.
+- Contact details.
+- Published service timeline.
+- Source and last verification date.
+
+Do not invent eligibility rules, official URLs, contact numbers or service deadlines.
+
+### Citizen FAQ and help centre
+
+Include topics such as:
+- How to submit a grievance.
+- How to track a complaint.
+- What documents can be uploaded.
+- How grievance categories work.
+- How to update submitted information.
+- How to provide feedback.
+- What happens when a grievance is reopened.
+- How personal data is protected.
+
+Provide simple language and Hindi translations.
+
+---
+
+# PART 3 — GOVERNMENT ADMINISTRATION PORTAL
+
+Build a professional administrative dashboard with role-based access.
+
+### Government login
+
+Include:
+- Secure login.
+- Email or approved username.
+- Password.
+- MFA for privileged accounts.
+- Forgot password.
+- Session management.
+- Account status.
+- Login history.
+- Security notifications.
+
+Do not create public self-registration for privileged government accounts. Use authorised invitations and administrator approval.
+
+### Administration dashboard
+
+The dashboard should provide an overview of public-service grievance intelligence.
+
+KPI cards:
+
+1. Total Grievances Received.
+2. Grievances Resolved.
+3. Pending Grievances.
+4. Overdue Grievances.
+5. Reopened Grievances.
+6. Duplicate or Similar Grievances.
+7. Emerging Issues.
+8. Active Alerts.
+9. Average Resolution Time.
+10. Intervention Progress.
+
+Every metric must have:
+- Clear definition.
+- Time period.
+- Data source.
+- Last updated time.
+- Numerator and denominator where relevant.
+- Comparison period.
+- Data coverage.
+- Tooltip explaining the calculation.
+
+Never show invented live statistics.
+
+### Department monitoring
+
+For every department, provide:
+
+- Department name.
+- Total grievances.
+- Resolved grievances.
+- Pending grievances.
+- Overdue cases.
+- Reopened cases.
+- Resolution percentage.
+- Median resolution time.
+- Monthly grievance trend.
+- Emerging complaint categories.
+- Assigned interventions.
+
+Provide filters for:
+- Department.
+- District.
+- Block.
+- Date range.
+- Category.
+- Status.
+- Priority.
+
+### District intelligence
+
+Build a district-level monitoring page.
+
+Include:
+- District-wise grievance totals.
+- Block and tehsil-level trends where available.
+- Rural versus urban comparison.
+- Department-wise distribution.
+- Emerging complaint clusters.
+- Repeat complaint patterns.
+- Resolution performance.
+- Geographic maps.
+
+Use actual geographic boundaries and verified geographic datasets. Do not generate artificial map images.
+
+### Officer workbench
+
+Create an individual officer workspace with:
+
+- Assigned cases.
+- Pending reviews.
+- Overdue work.
+- High-priority alerts.
+- Cases requiring additional information.
+- Escalations.
+- Recently completed tasks.
+- Upcoming deadlines.
+
+Allow authorised users to:
+- Review a case.
+- Add internal notes.
+- Request information.
+- Assign a case.
+- Escalate a case.
+- Record an action.
+- Submit for approval.
+
+Every action must be permission-controlled and auditable.
+
+---
+
+# PART 4 — AI INTELLIGENCE AND PREVENTIVE GOVERNANCE
+
+Create a separate AI intelligence module.
+
+### 1. Multilingual NLP
+
+Support:
+- Hindi.
+- English.
+- Hinglish.
+- Mixed Hindi-English text.
+
+Capabilities:
+- Language detection.
+- Text cleaning.
+- PII redaction.
+- Complaint summarisation.
+- Category classification.
+- Department prediction.
+- Keyword extraction.
+- Semantic similarity.
+- Duplicate detection.
+
+Retain the original grievance securely where permitted. Display redacted text to users who do not need access to personal information.
+
+### 2. Emerging issue detection
+
+Identify:
+- Sudden increases in complaints.
+- Repeated complaints from the same area.
+- Similar complaints across multiple locations.
+- Department-specific spikes.
+- Unusual changes in grievance categories.
+- Seasonal patterns.
+
+Show:
+- Issue title.
+- Department.
+- District.
+- Category.
+- Detection period.
+- Baseline period.
+- Observed volume.
+- Change percentage.
+- Supporting records.
+- Detection method.
+- Confidence or uncertainty.
+- Analyst review status.
+
+Do not interpret a rise in complaint numbers as proof of misconduct or poor performance without further evidence.
+
+### 3. Root-cause analysis
+
+For each detected issue, show:
+
+- Observed problem.
+- Possible root cause.
+- Supporting grievance examples.
+- Related department.
+- Affected geography.
+- Time period.
+- Supporting evidence.
+- Alternative explanations.
+- Confidence level.
+- Missing information.
+- Analyst verification status.
+
+Clearly distinguish:
+- Observed fact.
+- Statistical association.
+- AI-generated hypothesis.
+- Human-verified finding.
+
+### 4. Preventive recommendations
+
+For every verified or reviewed pattern, generate potential actions.
+
+Each recommendation should contain:
+- Identified problem.
+- Evidence summary.
+- Proposed preventive action.
+- Responsible department.
+- Suggested priority.
+- Required resources, if known.
+- Proposed timeline, if approved.
+- Expected measurable outcome.
+- Approval status.
+- Assigned officer.
+
+AI must never automatically punish, rank or make adverse decisions about citizens or public officials.
+
+Human approval is mandatory for consequential administrative decisions.
+
+---
+
+# PART 5 — DATA CATALOGUE AND DATA MODEL
+
+Build the database around structured and traceable records.
+
+## Grievance record
+
+Fields:
+- grievance_id
+- reference_number
+- submission_timestamp
+- source_channel
+- complaint_title
+- complaint_description
+- language
+- department_id
+- category_id
+- subcategory_id
+- district_id
+- block_id
+- locality
+- rural_urban_type
+- status
+- priority
+- assigned_user_id
+- created_at
+- updated_at
+
+## Department record
+
+- department_id
+- department_name
+- department_code
+- parent_department_id
+- description
+- active_status
+
+## Geographic record
+
+- geography_id
+- district_name
+- block_name
+- tehsil_name
+- village_or_ward
+- geographic_level
+- parent_geography_id
+- verified_boundary_reference
+
+## Classification record
+
+- classification_id
+- grievance_id
+- predicted_department
+- predicted_category
+- model_version
+- confidence
+- human_review_status
+- approved_category
+
+## Duplicate detection record
+
+- duplicate_group_id
+- grievance_id
+- related_grievance_id
+- similarity_score
+- detection_method
+- reviewer_decision
+
+## Pattern record
+
+- pattern_id
+- title
+- category
+- department_id
+- geography_id
+- start_period
+- end_period
+- observed_count
+- baseline_count
+- change_percentage
+- detection_method
+- evidence_reference
+- review_status
+
+## Root-cause record
+
+- root_cause_id
+- pattern_id
+- hypothesis
+- supporting_evidence
+- alternative_explanation
+- confidence
+- verification_status
+- reviewer_id
+
+## Intervention record
+
+- intervention_id
+- related_pattern_id
+- proposed_action
+- responsible_department
+- assigned_officer
+- priority
+- approval_status
+- start_date
+- target_date
+- completion_date
+- outcome_summary
+
+## Feedback record
+
+- feedback_id
+- grievance_id
+- feedback_rating
+- feedback_comment
+- feedback_date
+- review_status
+
+## Audit record
+
+- audit_id
+- user_id
+- action_type
+- entity_type
+- entity_id
+- timestamp
+- outcome
+- trace_id
+
+Add appropriate relationships, constraints, indexes, retention policies and access controls.
+
+Do not expose personally identifiable information in aggregate analytics.
+
+---
+
+# PART 6 — DEMONSTRATION DATA AND REAL DATA MANAGEMENT
+
+Create a complete data management system.
+
+### Demo dataset
+
+Include clearly labelled synthetic demonstration records for:
+- Multiple departments.
+- Multiple districts.
+- Rural and urban areas.
+- Different complaint categories.
+- Different submission dates.
+- Different grievance statuses.
+- Resolved and pending cases.
+- Repeat and similar grievances.
+- Different resolution durations.
+- Feedback records.
+- Example interventions.
+
+Use consistent IDs and relationships.
+
+Create enough synthetic records to demonstrate charts, filtering, search, pagination, trend analysis and district comparisons.
+
+Make demo data realistic in structure, but do not present it as actual Madhya Pradesh government data.
+
+Every demo screen must display:
+
+"Demonstration data — not official government statistics."
+
+### Real data ingestion
+
+Support:
+- CSV.
+- JSON.
+- XLSX, if implemented.
+- API ingestion when authorised.
+- Historical bulk uploads.
+
+Import workflow:
+1. Upload file.
+2. Inspect schema.
+3. Validate columns.
+4. Detect missing fields.
+5. Detect duplicate records.
+6. Redact sensitive information.
+7. Preview records.
+8. Display validation errors.
+9. Approve import.
+10. Save import history.
+
+Track:
+- Source system.
+- Uploading user.
+- Import timestamp.
+- Record count.
+- Accepted records.
+- Rejected records.
+- Error details.
+- Approval status.
+
+Do not claim live integration with CM Helpline 181 or any government database unless an authorised working integration exists.
+
+---
+
+# PART 7 — ANALYTICS AND GRAPH REQUIREMENTS
+
+Create professional, readable and interactive graphs.
+
+Required visualisations:
+
+1. Daily, weekly and monthly grievance trend.
+2. Department-wise grievance distribution.
+3. Category-wise grievance distribution.
+4. Grievance status composition.
+5. District comparison.
+6. Rural versus urban comparison.
+7. Repeat grievance trend.
+8. Reopened complaint trend.
+9. Emerging issue detection.
+10. Alert priority matrix.
+11. Root-cause evidence relationships.
+12. Geographic grievance heatmap.
+13. Resolution-time distribution.
+14. Intervention progress funnel.
+15. Before-and-after intervention comparison.
+16. Data quality overview.
+17. Citizen feedback distribution.
+18. Department performance trend.
+19. Grievance age distribution.
+20. Category and department relationship matrix.
+
+Every chart must have:
+- Clear title.
+- Description.
+- Time period.
+- Units.
+- Legend.
+- Tooltips.
+- Interactive filters.
+- Drill-down.
+- Export permissions.
+- Data source.
+- Last updated timestamp.
+- Loading state.
+- Empty state.
+- Error state.
+- Accessible tabular alternative.
+
+Avoid unnecessary 3D charts and decorative graphs.
+
+---
+
+# PART 8 — USER-FRIENDLY DESIGN FOR ALL USERS
+
+This is one of the most important requirements.
+
+Do not make the citizen interface look like a complicated government analytics dashboard.
+
+Do not make the officer interface look like a basic consumer website.
+
+## Citizen experience
+
+Use:
+- Large readable text.
+- Clear buttons.
+- Simple language.
+- Step-by-step forms.
+- Visible progress indicators.
+- Minimal form fields.
+- Helpful error messages.
+- Hindi and English.
+- Mobile-first responsive design.
+- High contrast.
+- Clear success and failure messages.
+- Easy navigation.
+- No unnecessary technical terms.
+
+A citizen should be able to find the grievance submission option immediately.
+
+Make the main actions visible without requiring users to scroll through multiple sections.
+
+## Government experience
+
+Use:
+- Structured navigation.
+- Sidebar with expandable sections.
+- Searchable data tables.
+- Advanced filters.
+- Clear KPI cards.
+- Detailed charts.
+- Evidence panels.
+- Case management tools.
+- Role-specific dashboards.
+- Export controls.
+- Activity logs.
+- Administrative workflows.
+
+Provide progressive disclosure: show the most important information first and advanced analytical details when requested.
+
+## Universal accessibility
+
+Implement:
+- WCAG 2.2 AA as the design target.
+- Keyboard navigation.
+- Screen-reader-friendly labels.
+- Accessible colour contrast.
+- Visible focus states.
+- Resizable text.
+- Descriptive alt text.
+- Accessible form validation.
+- Reduced-motion support.
+- Responsive layouts.
+
+Do not rely on colour alone to communicate status.
+
+---
+
+# PART 9 — VISUAL DESIGN SYSTEM
+
+Create a credible Indian public-sector digital-service identity without impersonating a real government department.
+
+Primary colours:
+- Navy: #153653
+- Teal: #176B87
+- Background: #F4F7FA
+- White: #FFFFFF
+- Text: #243746
+- Secondary text: #667786
+- Success: #237A57
+- Warning: #B7791F
+- Error: #B54747
+
+Typography:
+- Inter for English.
+- Noto Sans Devanagari for Hindi.
+
+Design requirements:
+- Clean institutional layouts.
+- Consistent spacing.
+- Subtle borders.
+- Clear hierarchy.
+- Professional navigation.
+- Accessible tables.
+- Restrained shadows.
+- Consistent buttons and form components.
+
+Provide both light and dark modes.
+
+Keep citizen-facing pages especially simple and welcoming.
+
+Use real photographs selectively, with appropriate licences, attribution and alt text.
+
+Photographs must not be presented as actual government activities unless verified.
+
+Avoid:
+- Neon colours.
+- Excessive gradients.
+- Glassmorphism everywhere.
+- Random 3D graphics.
+- Fake official seals.
+- Artificial-looking stock photos.
+- Unnecessary animations.
+
+---
+
+# PART 10 — SECURITY AND PRIVACY
+
+Implement:
+- Secure authentication.
+- Argon2id password hashing.
+- MFA for privileged accounts.
+- Secure session handling.
+- HttpOnly cookies.
+- CSRF protection.
+- Rate limiting.
+- Role-based and scope-based permissions.
+- Encryption in transit and at rest.
+- Secure document storage.
+- PII redaction.
+- Audit trails.
+- Session revocation.
+- Password reset with hashed tokens.
+- Data retention and deletion policies.
+- Privacy notices and consent management.
+
+Roles:
+- Public Citizen.
+- Citizen Support Agent.
+- Department Officer.
+- Department Administrator.
+- District Administrator.
+- State Analyst.
+- Senior Decision-Maker.
+- System Administrator.
+
+Enforce access by assigned department, geographic jurisdiction and permitted actions.
+
+Citizens must never be able to access other citizens' private grievances.
+
+Do not expose sensitive records in public reports or AI prompts.
+
+---
+
+# PART 11 — TECHNICAL ARCHITECTURE
+
+Use the existing project stack where it is sound. Do not rewrite a working application merely to use a different framework.
+
+Recommended architecture:
+
+Frontend:
+- React.
+- TypeScript.
+- Responsive CSS or Tailwind CSS.
+- Reusable components.
+- Accessible chart library.
+
+Backend:
+- Python.
+- FastAPI.
+- Pydantic.
+- SQLAlchemy.
+- Alembic.
+
+Database:
+- PostgreSQL.
+- PostGIS.
+- pgvector.
+
+Background jobs:
+- Redis.
+- Celery.
+
+Storage:
+- S3-compatible storage or MinIO.
+
+AI:
+- Python NLP pipeline.
+- Hindi and English text processing.
+- Classification models.
+- Similarity detection.
+- Clustering.
+- Anomaly detection.
+- Explainable recommendation workflow.
+
+Monitoring:
+- OpenTelemetry.
+- Prometheus.
+- Grafana.
+
+Testing:
+- Pytest.
+- Frontend unit tests.
+- API integration tests.
+- End-to-end tests.
+- Security tests.
+
+Use a modular monolith initially. Keep service boundaries clean so future scaling is possible.
+
+---
+
+# PART 12 — API MODULES
+
+Use versioned API routes under /api/v1.
+
+Required modules:
+
+- /auth
+- /citizens
+- /users
+- /roles
+- /departments
+- /geographies
+- /services
+- /grievances
+- /attachments
+- /classifications
+- /duplicates
+- /patterns
+- /root-causes
+- /analytics
+- /alerts
+- /interventions
+- /feedback
+- /notifications
+- /reports
+- /audit
+- /data-imports
+- /model-monitoring
+
+Document API schemas, authentication requirements, permission requirements, pagination, validation and error responses.
+
+---
+
+# PART 13 — REPORTING AND TRANSPARENCY
+
+Allow authorised users to generate:
+
+- Department performance reports.
+- District grievance reports.
+- Monthly grievance summaries.
+- Category-wise reports.
+- Pending grievance reports.
+- Overdue case reports.
+- Repeat grievance reports.
+- Emerging issue reports.
+- Intervention progress reports.
+- Data quality reports.
+- AI model performance reports.
+
+Reports must contain:
+- Reporting period.
+- Data source.
+- Generation timestamp.
+- Filters applied.
+- Metric definitions.
+- Data coverage.
+- Known limitations.
+
+Create a public transparency page that only displays approved, aggregated, privacy-protected information.
+
+Never publish personal grievance details.
+
+---
+
+# PART 14 — NOTIFICATIONS
+
+Build an extensible notification system.
+
+Possible channels:
+- In-app notifications.
+- Email.
+- SMS through an approved provider.
+- Other authorised notification integrations.
+
+Citizen notifications:
+- Grievance submitted.
+- Grievance assigned.
+- Status updated.
+- Additional information requested.
+- Grievance resolved.
+- Feedback requested.
+
+Officer notifications:
+- New assignment.
+- Approaching deadline.
+- Overdue case.
+- High-priority alert.
+- Intervention milestone.
+- Approval request.
+
+Do not claim that SMS, email or external notifications are operational until provider credentials and integrations are configured and tested.
+
+---
+
+# PART 15 — DEVELOPMENT PLAN
+
+Build in phases.
+
+Phase 1: Inspect the current codebase and preserve working features.
+
+Phase 2: Establish shared design system and navigation.
+
+Phase 3: Build the citizen homepage and public service directory.
+
+Phase 4: Implement grievance registration and tracking.
+
+Phase 5: Implement secure authentication and role-based access.
+
+Phase 6: Build government dashboard and officer workbench.
+
+Phase 7: Implement departments, districts and geography management.
+
+Phase 8: Build data ingestion, validation and privacy protection.
+
+Phase 9: Implement AI/NLP classification and duplicate detection.
+
+Phase 10: Build emerging issue and root-cause analysis.
+
+Phase 11: Build intervention and outcome tracking.
+
+Phase 12: Implement charts, reports and notifications.
+
+Phase 13: Implement audit logging, security, monitoring and testing.
+
+Phase 14: Verify mobile responsiveness, Hindi accessibility and user experience.
+
+Phase 15: Conduct final acceptance testing.
+
+Do not implement every module as a disconnected static screen. Every important button, form, filter and workflow must have a real working action or a clearly marked not-yet-configured state.
+
+---
+
+# PART 16 — ACCEPTANCE CRITERIA
+
+The application is complete only when:
+
+1. Citizens can navigate the public portal easily.
+2. Citizens can submit a test grievance.
+3. Citizens receive a reference number.
+4. Citizens can securely track their own grievance.
+5. Officers can log in through authorised accounts.
+6. Officers see only permitted records.
+7. Officers can review and update assigned cases.
+8. Department and district filters work.
+9. Charts use actual backend data or clearly labelled demo data.
+10. AI results contain supporting evidence and limitations.
+11. Preventive actions require authorised human review.
+12. Audit events are recorded.
+13. Reports respect privacy and permissions.
+14. Hindi and English interfaces are usable.
+15. The application works on mobile, tablet and desktop.
+16. Empty, loading and error states are implemented.
+17. Sensitive information is protected.
+18. No fake official government integrations or statistics are shown.
+
+---
+
+# FINAL INSTRUCTION
+
+Build JANMIND AI as a unified, realistic, accessible and production-oriented public governance platform.
+
+The citizen experience must be as simple as a well-designed public-service website.
+
+The government experience must be as capable as a professional administrative intelligence system.
+
+Prioritise usability, trust, accessibility, privacy, accurate information and operational functionality over visual decoration.
+
+Start by inspecting the existing project. Present a concise implementation assessment and then improve the application phase by phase. Preserve working code and existing functionality.
+
+Do not stop after creating a landing page or dashboard mockup. Connect the pages to the backend, database, authentication and real workflows wherever the environment supports them.
+
+Where real government datasets, external services, credentials or approvals are unavailable, build a clearly labelled demonstration implementation and document exactly what is required for production deployment.

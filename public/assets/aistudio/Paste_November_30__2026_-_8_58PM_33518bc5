@@ -1,0 +1,1094 @@
+# JANMIND AI — COMPLETE FULL-STACK APPLICATION DEVELOPMENT
+
+Act as a senior software architect, full-stack engineer, backend engineer, AI/ML engineer, database architect, cybersecurity specialist and professional government-dashboard UI/UX designer.
+
+Your task is to design and build a complete, functional, production-oriented application called **JANMIND AI — Preventive Governance Intelligence Platform**.
+
+Do not build only a landing page or static dashboard. Build the complete working application with frontend, backend, database, authentication, APIs, AI processing, analytics, administrative workflows, security and deployment configuration.
+
+Treat every requirement below as part of the project specification.
+
+---
+
+# 1. PROJECT PURPOSE
+
+JANMIND AI is an AI-powered preventive governance analytics platform designed to help government departments analyse citizen grievances, identify recurring public-service problems, discover possible contributing factors and recommend preventive interventions.
+
+The platform should help authorised government officers move from reactive complaint handling to preventive governance.
+
+The system should:
+
+- Analyse de-identified citizen grievance records.
+- Understand Hindi, English and mixed-language complaints.
+- Classify complaints into approved categories.
+- Detect duplicate and recurring grievance patterns.
+- Identify emerging issues across departments and districts.
+- Analyse possible root causes and contributing factors.
+- Generate explainable alerts.
+- Recommend preventive actions for human review.
+- Track intervention progress.
+- Measure outcomes after interventions.
+- Provide a centralised government-style analytics dashboard.
+- Maintain complete audit history and data security.
+
+The platform is a decision-support system. It must never automatically punish officers, citizens, departments or individuals.
+
+# 2. DESIGN IDENTITY — INDIAN GOVERNMENT DIGITAL PORTAL
+
+Create a premium, credible Indian public-service portal design.
+
+The visual inspiration should be the clarity, structure, simplicity and trustworthiness of Indian government digital-service websites, such as Aadhaar and PAN service portals.
+
+IMPORTANT:
+- Do not copy their logos, official seals, exact branding or identity.
+- Do not falsely claim that JANMIND AI is an official government portal.
+- Create an original visual identity appropriate for a government technology platform.
+
+## Design language
+
+Use:
+- Primary navy: #153653
+- Government-style blue: #176B87
+- Background: #F4F7FA
+- Cards: #FFFFFF
+- Main text: #263746
+- Secondary text: #667987
+- Attention: #D99A2B
+- Critical: #B54747
+- Positive outcome: #287A59
+
+Typography:
+- Inter or a clean system sans-serif.
+- Noto Sans Devanagari for Hindi.
+- Clear headings and formal information hierarchy.
+
+Design characteristics:
+- Professional government portal navigation.
+- Structured side navigation.
+- Clear header and department identity.
+- Subtle borders and restrained shadows.
+- White cards and clean tables.
+- Accessible typography.
+- Consistent spacing.
+- Professional charts.
+- Responsive layouts.
+- Light and dark modes.
+
+Avoid:
+- Excessive gradients.
+- Neon colours.
+- Overuse of glassmorphism.
+- Unnecessary animations.
+- Generic AI-generated dashboard aesthetics.
+- Excessive rounded cards.
+- Decorative graphs without meaningful information.
+
+The interface should look like a real administrative intelligence platform designed for senior government officers, district collectors, department administrators and authorised analysts.
+
+# 3. COMPLETE WEBSITE PAGES
+
+Build the following pages with working navigation and appropriate access controls.
+
+## Public and authentication pages
+1. Login.
+2. Forgot Password.
+3. Reset Password.
+4. MFA Verification.
+5. Account Invitation and Activation.
+6. Access Denied.
+7. Privacy and Security Information.
+
+## Main application
+1. Overview Dashboard.
+2. Pattern Explorer.
+3. Grievance Analytics.
+4. Root Cause Analysis.
+5. District Intelligence.
+6. Geographic Analytics.
+7. Alert Centre.
+8. Preventive Intervention Centre.
+9. Outcome Tracking.
+10. Data Quality.
+11. AI Model Monitoring.
+12. Officer Feedback.
+13. Reports and Exports.
+14. Audit Logs.
+15. User Management.
+16. Role and Permission Management.
+17. Department Management.
+18. District and Geography Management.
+19. Taxonomy Management.
+20. System Settings.
+
+Each page must have its own purpose, content, controls and working functionality.
+
+# 4. MAIN DASHBOARD
+
+Create a central dashboard with these KPI cards:
+
+- Total grievances received.
+- Repeat grievance rate.
+- Reopened grievance rate.
+- Active candidate patterns.
+- Alerts awaiting review.
+- Preventive interventions in progress.
+
+Each KPI must include:
+- Value.
+- Unit.
+- Relevant comparison period.
+- Small trend indicator.
+- Metric definition.
+- Click-through to detailed analytics.
+
+Below the KPI cards, create:
+
+1. Grievance volume trend.
+2. Category distribution.
+3. Status composition.
+4. District comparison.
+5. Repeat grievance trend.
+6. Reopened grievance trend.
+7. Emerging issue clusters.
+8. Alert priority matrix.
+9. Preventive intervention progress.
+10. Recent administrative activity.
+
+Do not overcrowd the dashboard. Use a clean 12-column desktop layout, two-column tablet layout and one-column mobile layout.
+
+# 5. COMPLETE GRAPH AND VISUAL ANALYTICS SYSTEM
+
+Implement the following graph types using a consistent chart design system.
+
+Every graph must support:
+- Meaningful title and description.
+- Proper axes and units.
+- Date filters.
+- Department filters.
+- District filters.
+- Category filters where relevant.
+- Comparison periods.
+- Legends.
+- Exact-value tooltips.
+- Interactive drill-down.
+- Loading states.
+- Empty states.
+- Error states.
+- Data source information.
+- Last updated timestamp.
+- Data coverage.
+- Accessible table alternative.
+- Export where authorised.
+
+## Graph 1 — Grievance Volume Trend
+Use a line chart.
+
+Show:
+- Daily, weekly and monthly grievance volume.
+- Previous-period comparison.
+- Rolling average.
+- Unusual spikes.
+- Incoming and resolved records where definitions permit.
+
+## Graph 2 — Category Distribution
+Use a horizontal bar chart.
+
+Show:
+- Complaint categories.
+- Number of complaints.
+- Percentage share.
+- Top categories.
+- Other and unclassified categories.
+
+## Graph 3 — Status Composition
+Use a stacked horizontal bar chart.
+
+Show:
+- Open.
+- In progress.
+- Resolved.
+- Closed.
+- Reopened.
+
+Support count and percentage modes.
+
+## Graph 4 — District Comparison
+Use horizontal bars.
+
+Show:
+- District-wise grievance counts.
+- Normalised grievance rate when a valid denominator is available.
+- State median.
+- District ranking.
+- Data coverage.
+
+Never compare districts using raw counts alone when population or service-user volumes differ.
+
+## Graph 5 — Repeat Grievance Trend
+Use a line chart.
+
+Show:
+- Repeat grievance count.
+- Repeat grievance rate.
+- Matching window.
+- Numerator and denominator.
+
+## Graph 6 — Reopened Grievance Trend
+Show:
+- Reopened count.
+- Reopened percentage.
+- Monthly and weekly trends.
+
+Keep repeat grievances and reopened grievances as separate metrics.
+
+## Graph 7 — Emerging Issue Clusters
+Use bubble chart and accessible ranked table.
+
+Show:
+- Cluster volume.
+- Growth rate.
+- Recurrence.
+- Affected districts.
+- First detected date.
+- Last detected date.
+- AI confidence.
+- Review status.
+
+## Graph 8 — Alert Priority Matrix
+Use an impact-versus-evidence-confidence matrix.
+
+Show:
+- Potential impact.
+- Evidence confidence.
+- Affected grievance volume.
+- Alert status.
+- Assigned officer.
+- Review status.
+
+Keep severity and confidence separate.
+
+## Graph 9 — Root Cause Evidence
+Use horizontal contribution bars and an evidence panel.
+
+Show:
+- Possible contributing factors.
+- Supporting record counts.
+- Evidence coverage.
+- Confidence.
+- Relevant service stages.
+- Officer verification status.
+
+Do not present AI hypotheses as proven causes.
+
+## Graph 10 — Geographic Analytics
+Use district-level choropleth mapping.
+
+Show:
+- District boundaries.
+- Grievance rate or count.
+- Geographic concentration.
+- State median.
+- Selected district details.
+
+Do not expose household-level locations or personal addresses.
+
+## Graph 11 — Resolution Time
+Use box plots or median and percentile visualisations.
+
+Show:
+- Median resolution time.
+- 25th percentile.
+- 75th percentile.
+- 90th percentile.
+- Eligible sample count.
+- Official service standard only when supplied and verified.
+
+## Graph 12 — Intervention Progress
+Use horizontal stage bars or a funnel.
+
+Stages:
+- Candidate signal.
+- Analyst reviewed.
+- Officer accepted.
+- Action assigned.
+- Action completed.
+- Outcome evaluated.
+
+## Graph 13 — Before and After Comparison
+Use paired line charts or grouped bars.
+
+Compare:
+- Repeat grievance rate.
+- Reopened grievance rate.
+- Resolution time.
+- Issue volume.
+
+Clearly show baseline and post-intervention periods. Do not claim causality without an appropriate evaluation method.
+
+## Graph 14 — Data Quality
+Show:
+- Category completeness.
+- District completeness.
+- Department completeness.
+- Date validity.
+- Status completeness.
+- Data freshness.
+- Redaction checks.
+
+## Graph 15 — Officer Feedback
+Show:
+- Accepted AI suggestions.
+- Modified suggestions.
+- Rejected suggestions.
+- Pending reviews.
+- Feedback reasons.
+- Feedback trends.
+
+Do not use feedback acceptance rate as proof of AI accuracy.
+
+# 6. BACKEND TECHNOLOGY STACK
+
+Use a modern, scalable and maintainable backend architecture.
+
+Recommended stack:
+
+- Python 3.12+
+- FastAPI
+- Pydantic v2
+- SQLAlchemy 2.x
+- Alembic
+- PostgreSQL
+- PostGIS
+- pgvector
+- Redis
+- Celery
+- S3-compatible object storage
+- MinIO for local development
+- Docker
+- Docker Compose
+- OpenTelemetry
+- Prometheus
+- Grafana
+- Pytest
+
+Use a modular monolith architecture initially. Do not create unnecessary microservices.
+
+The frontend must communicate with the backend through documented REST APIs.
+
+Never connect the browser directly to PostgreSQL or Redis.
+
+# 7. DATABASE DESIGN
+
+Use PostgreSQL as the main source of truth.
+
+Create database models and migrations for:
+
+## Identity
+- users
+- roles
+- permissions
+- user_roles
+- role_permissions
+- user_scopes
+- sessions
+- mfa_methods
+- invitations
+- password_reset_tokens
+
+## Organisation
+- organisations
+- departments
+- geographies
+- district_boundaries
+- blocks
+- office_assignments
+
+## Grievance data
+- data_sources
+- ingestion_batches
+- ingestion_errors
+- grievances
+- grievance_events
+- taxonomy_categories
+- grievance_classifications
+- duplicate_links
+
+## AI and analytics
+- patterns
+- pattern_members
+- pattern_evidence
+- root_cause_hypotheses
+- model_registry
+- model_runs
+- metric_definitions
+- metric_aggregates
+
+## Alerts and interventions
+- alerts
+- alert_events
+- officer_reviews
+- interventions
+- intervention_milestones
+- outcome_measurements
+- feedback
+
+## Governance and operations
+- audit_events
+- export_jobs
+- notifications
+- system_settings
+
+Use:
+- UUID primary keys.
+- Foreign keys.
+- Unique constraints.
+- Proper indexes.
+- UTC timestamps.
+- Database migrations.
+- Data validation.
+- Versioned taxonomies and metric definitions.
+
+Use PostGIS for geographic analytics and pgvector for optional semantic similarity search.
+
+# 8. COMPLETE AUTHENTICATION AND LOGIN SYSTEM
+
+Implement a working authentication system.
+
+Required features:
+
+1. Secure login.
+2. Administrator invitation.
+3. User account activation.
+4. Password creation.
+5. Password reset.
+6. MFA.
+7. Session management.
+8. Logout.
+9. Logout from all devices.
+10. Session revocation.
+11. Failed login protection.
+12. Account locking.
+13. Password change.
+14. User profile management.
+15. Login history.
+16. Role-based permissions.
+17. Department-level access.
+18. District-level access.
+19. Audit history.
+
+IMPORTANT SECURITY REQUIREMENTS:
+
+- Never save passwords in plain text.
+- Use Argon2id password hashing.
+- Never store raw refresh tokens or password-reset tokens.
+- Store token hashes and enforce expiration and revocation.
+- Use secure HttpOnly cookies with appropriate SameSite settings for browser authentication, plus CSRF protection where required.
+- Use HTTPS.
+- Rate-limit authentication endpoints.
+- Require MFA for privileged accounts.
+- Use generic login and password recovery error messages.
+- Never log credentials, tokens or MFA secrets.
+- Use a secrets manager in production.
+
+Do not allow public self-registration for privileged government roles. Use administrator invitations.
+
+# 9. ROLE-BASED ACCESS CONTROL
+
+Create these roles:
+
+1. Platform Super Admin.
+2. State Administrator.
+3. Department Administrator.
+4. District Officer.
+5. Analyst.
+6. Auditor.
+7. Data Steward.
+8. Viewer.
+
+Implement permissions for:
+- Reading dashboards.
+- Reading aggregate data.
+- Reading approved redacted evidence.
+- Uploading datasets.
+- Approving datasets.
+- Reviewing patterns.
+- Reviewing alerts.
+- Assigning interventions.
+- Approving interventions.
+- Exporting reports.
+- Managing users.
+- Managing permissions.
+- Reading audit logs.
+- Managing AI models.
+
+Enforce all access checks on the backend. Never rely only on frontend visibility.
+
+Default to deny access.
+
+# 10. DATA INGESTION SYSTEM
+
+Create a secure data ingestion module.
+
+Initially support:
+- CSV.
+- JSON.
+- XLSX only if required.
+
+Implement:
+
+1. Secure file upload.
+2. File-size restrictions.
+3. File-type validation.
+4. Schema mapping.
+5. Required-field validation.
+6. Date validation.
+7. Department mapping.
+8. District mapping.
+9. Category mapping.
+10. Duplicate import detection.
+11. Invalid-record quarantine.
+12. PII detection and redaction.
+13. Batch approval.
+14. Processing history.
+15. Data quality reports.
+
+Create a data upload page where authorised data stewards can:
+- Upload files.
+- Preview records safely.
+- View validation errors.
+- See processing status.
+- Approve or cancel batches.
+- View batch summaries.
+
+Use background workers for large uploads.
+
+All ingestion must be traceable to its source and processing batch.
+
+# 11. AI AND NLP ENGINE
+
+Create a modular AI processing pipeline.
+
+Required capabilities:
+
+## Language detection
+Detect:
+- Hindi.
+- English.
+- Hindi-English mixed text.
+
+## Text processing
+- Unicode normalisation.
+- Text cleaning.
+- Language metadata.
+- PII redaction.
+
+## Classification
+Classify grievance records into approved taxonomy categories.
+
+Return:
+- Suggested category.
+- Confidence score.
+- Model version.
+- Review status.
+
+## Duplicate detection
+Use a combination of:
+- Source references.
+- Time-based matching.
+- Text similarity.
+- Semantic embeddings.
+
+Treat similarity as a candidate, not proof of duplication.
+
+## Pattern detection
+Identify:
+- Recurring grievance types.
+- Geographic concentration.
+- Repeated service issues.
+- Increasing complaint trends.
+- Similar issue clusters.
+
+## Root-cause assistance
+Generate possible contributing factors based on evidence.
+
+Every hypothesis must contain:
+- Explanation.
+- Supporting evidence references.
+- Record counts.
+- Confidence semantics.
+- Limitations.
+- Model version.
+- Officer verification status.
+
+## AI summaries
+Generate short, understandable summaries from approved redacted evidence.
+
+Never fabricate evidence or citations.
+
+## Model governance
+Store:
+- Model name.
+- Version.
+- Model checksum.
+- Evaluation metrics.
+- Intended use.
+- Limitations.
+- Approval status.
+- Run history.
+
+Support model rollback and human feedback.
+
+Use approved AI models and providers. External AI processing of sensitive grievance data must remain disabled until explicitly approved.
+
+# 12. ALERT MANAGEMENT
+
+Create a complete alert lifecycle.
+
+Statuses:
+- New.
+- Triaged.
+- Assigned.
+- Under review.
+- Action recommended.
+- Monitoring.
+- Closed — validated.
+- Closed — not actionable.
+
+Each alert must contain:
+- Alert ID.
+- Title.
+- Description.
+- Department.
+- District.
+- Category.
+- Potential impact.
+- Confidence.
+- Evidence coverage.
+- Related patterns.
+- Supporting metrics.
+- Assigned officer.
+- Due date.
+- Review history.
+
+Allow officers to:
+- Acknowledge alerts.
+- Assign alerts.
+- Request more evidence.
+- Accept recommendations.
+- Reject recommendations.
+- Add review comments.
+- Close alerts with reasons.
+
+Every action must be recorded in the audit log.
+
+# 13. PREVENTIVE INTERVENTION MODULE
+
+Create a full intervention management system.
+
+Each intervention must contain:
+- Intervention ID.
+- Linked pattern.
+- Related alert.
+- Department.
+- Responsible officer.
+- Description.
+- Proposed preventive action.
+- Approval status.
+- Start date.
+- Due date.
+- Milestones.
+- Expected outcome.
+- Actual outcome.
+- Evidence references.
+
+Support:
+- Proposed.
+- Pending approval.
+- Approved.
+- In progress.
+- Completed.
+- Evaluated.
+- Rejected.
+- Cancelled.
+
+Require authorised human approval.
+
+# 14. OUTCOME TRACKING
+
+Measure:
+- Repeat grievance rate.
+- Reopened grievance rate.
+- Resolution time.
+- Recurring issue volume.
+- Intervention completion.
+- Time to identify emerging issues.
+
+Provide:
+- Baseline period.
+- Post-intervention period.
+- Numerator.
+- Denominator.
+- Absolute change.
+- Relative change.
+- Comparison method.
+- Data coverage.
+- Limitations.
+
+Never claim that an intervention caused improvement based only on a before-and-after comparison.
+
+# 15. API ARCHITECTURE
+
+Use a versioned API prefix:
+
+/api/v1
+
+Create REST endpoints for:
+
+Authentication:
+- /auth/login
+- /auth/refresh
+- /auth/logout
+- /auth/logout-all
+- /auth/me
+- /auth/forgot-password
+- /auth/reset-password
+- /auth/mfa
+
+Users:
+- /users
+- /users/{id}
+- /users/{id}/roles
+- /users/{id}/scopes
+
+Organisations:
+- /organisations
+- /departments
+- /geographies
+
+Ingestion:
+- /ingestion/batches
+- /ingestion/batches/{id}
+- /ingestion/batches/{id}/errors
+- /ingestion/batches/{id}/approve
+
+Grievances:
+- /grievances
+- /grievances/{id}
+- /grievances/{id}/events
+
+AI:
+- /ai/jobs
+- /ai/jobs/{id}
+- /models
+- /models/{id}/card
+
+Analytics:
+- /analytics/overview
+- /analytics/grievance-trend
+- /analytics/category-distribution
+- /analytics/status-by-category
+- /analytics/district-comparison
+- /analytics/repeat-trend
+- /analytics/reopened-trend
+- /analytics/cluster-overview
+- /analytics/alert-matrix
+- /analytics/resolution-time
+- /analytics/intervention-funnel
+- /analytics/outcomes
+- /analytics/data-quality
+
+Patterns:
+- /patterns
+- /patterns/{id}
+- /patterns/{id}/reviews
+
+Alerts:
+- /alerts
+- /alerts/{id}
+- /alerts/{id}/assign
+- /alerts/{id}/events
+
+Interventions:
+- /interventions
+- /interventions/{id}
+- /interventions/{id}/approve
+- /interventions/{id}/milestones
+- /interventions/{id}/outcomes
+
+Reports:
+- /reports
+- /reports/{id}
+- /reports/{id}/download
+
+Audit:
+- /audit-events
+
+Create complete OpenAPI documentation.
+
+Use pagination, filtering, validation, standard error responses and permission checks.
+
+# 16. ANALYTICS DATA CONTRACT
+
+Every graph endpoint must return:
+
+- Metric identifier.
+- Metric name.
+- Unit.
+- Metric definition version.
+- Period start and end.
+- Time granularity.
+- Data series.
+- Numerator.
+- Denominator.
+- Applied filters.
+- Data source.
+- Last refresh timestamp.
+- Data coverage.
+- Privacy suppression information.
+- Known limitations.
+
+Do not calculate different definitions of the same metric in different frontend components.
+
+Use centralised metric definitions.
+
+# 17. REPORTS AND EXPORTS
+
+Create:
+- PDF reports.
+- CSV exports.
+- XLSX exports.
+- Department-wise reports.
+- District-wise reports.
+- Alert reports.
+- Intervention reports.
+- Outcome reports.
+- Data quality reports.
+
+Exports must:
+- Respect user permissions.
+- Use background processing for large files.
+- Expire after a configured period.
+- Include source and date information.
+- Include active filters and metric definitions.
+- Be audited.
+
+# 18. AUDIT AND SYSTEM SECURITY
+
+Create an audit system for:
+- Login attempts.
+- Failed login attempts.
+- User creation.
+- Role changes.
+- Permission changes.
+- Data uploads.
+- Data approvals.
+- Sensitive evidence access.
+- AI model runs.
+- Pattern reviews.
+- Alert assignments.
+- Intervention approvals.
+- Report exports.
+- System configuration changes.
+
+Use structured logs and never log sensitive citizen information.
+
+Implement:
+- TLS.
+- Encryption at rest.
+- Secrets management.
+- Rate limiting.
+- Input validation.
+- Secure file uploads.
+- Object-level authorisation.
+- Backup and recovery.
+- Dependency scanning.
+- Security monitoring.
+- Session revocation.
+
+Use append-only audit records with restricted write permissions.
+
+# 19. INFRASTRUCTURE AND DEPLOYMENT
+
+Create a Docker-based development environment.
+
+Include:
+- FastAPI application.
+- PostgreSQL.
+- PostGIS.
+- pgvector.
+- Redis.
+- Celery worker.
+- MinIO.
+- Monitoring services where appropriate.
+
+Create:
+- Dockerfile.
+- docker-compose.yml.
+- .env.example.
+- Database migrations.
+- Startup scripts.
+- Health checks.
+- README.
+- Deployment instructions.
+- Backup instructions.
+- Recovery instructions.
+
+Use separate local, test, staging and production configurations.
+
+Do not commit secrets.
+
+Do not introduce Kubernetes or Kafka unless there is a demonstrated need.
+
+# 20. TESTING
+
+Implement automated tests for:
+
+- Authentication.
+- Password hashing.
+- Token rotation.
+- Session revocation.
+- MFA.
+- Role-based access.
+- Department and district scope.
+- Database constraints.
+- Data ingestion.
+- Duplicate imports.
+- PII redaction.
+- AI processing.
+- Analytics calculations.
+- Date filters.
+- Alert workflows.
+- Intervention approvals.
+- Export permissions.
+- Audit logging.
+- API integration.
+- Security.
+- Performance.
+
+Use Pytest and appropriate integration test fixtures.
+
+Do not claim that a feature works until the relevant tests pass.
+
+# 21. DATA INTEGRITY AND DEMO MODE
+
+This is extremely important.
+
+Do not invent:
+- Real Madhya Pradesh government grievance numbers.
+- Real CM Helpline 181 integration.
+- Real department performance.
+- Official service standards.
+- Official government approvals.
+- Real AI accuracy claims.
+
+For development, create a clearly labelled synthetic dataset.
+
+Every demo chart and demo page must display:
+
+"ILLUSTRATIVE DEMO DATA — NOT LIVE GOVERNMENT DATA"
+
+Build the data architecture so authorised real data can be connected later without redesigning the entire application.
+
+# 22. RESPONSIVE DESIGN AND ACCESSIBILITY
+
+Support:
+- Desktop.
+- Laptop.
+- Tablet.
+- Mobile.
+
+Use:
+- Keyboard-accessible controls.
+- High contrast.
+- Accessible tooltips.
+- Screen-reader labels.
+- Hindi and English text.
+- Readable graph labels.
+- Table alternatives for charts.
+- Responsive navigation.
+
+# 23. IMPLEMENTATION STRATEGY
+
+Build the project in these phases.
+
+PHASE 0 — Inspect the existing project and create an implementation plan.
+
+PHASE 1 — Design system, frontend structure and navigation.
+
+PHASE 2 — Backend foundation, database and migrations.
+
+PHASE 3 — Authentication, MFA and user permissions.
+
+PHASE 4 — Organisation, department and geography modules.
+
+PHASE 5 — Data ingestion and privacy pipeline.
+
+PHASE 6 — Grievance records and taxonomy.
+
+PHASE 7 — AI/NLP processing and model registry.
+
+PHASE 8 — Analytics and graph APIs.
+
+PHASE 9 — Alerts and officer review.
+
+PHASE 10 — Preventive intervention management.
+
+PHASE 11 — Outcome tracking and reporting.
+
+PHASE 12 — Audit, security, monitoring and deployment.
+
+PHASE 13 — Testing, optimisation and final integration.
+
+After each phase:
+- Explain what was implemented.
+- List changed files.
+- Run tests.
+- Fix errors.
+- Verify database migrations.
+- Verify frontend/backend integration.
+- Confirm the acceptance criteria.
+
+Do not skip phases simply to produce a quick-looking demo.
+
+# 24. FINAL ACCEPTANCE CRITERIA
+
+The finished application must have:
+
+1. A professional government-style interface.
+2. Fully functional navigation.
+3. Working login and account management.
+4. Secure password storage.
+5. Role-based and scope-based access.
+6. PostgreSQL persistence.
+7. Working backend APIs.
+8. Secure data ingestion.
+9. De-identification and PII redaction.
+10. AI/NLP processing workflows.
+11. Interactive graphs connected to analytics APIs.
+12. Geographic analytics.
+13. Root-cause evidence exploration.
+14. Alert management.
+15. Preventive intervention workflows.
+16. Outcome tracking.
+17. Reports and exports.
+18. Audit logs.
+19. Admin management.
+20. Responsive design.
+21. Automated tests.
+22. Docker deployment.
+23. Documentation.
+24. Clear separation of demo and real data.
+
+# 25. FINAL INSTRUCTION
+
+Start by inspecting the existing Google AI Studio project and identifying its current architecture and capabilities.
+
+Do not immediately generate a disconnected new application.
+
+Preserve existing working components where possible. Explain any necessary architectural changes before applying them.
+
+Build the complete JANMIND AI platform as a cohesive system, with a consistent government-style design, a secure backend, a properly structured database, reliable APIs, responsible AI processing and meaningful interactive analytics.
+
+Prioritise correctness, security, maintainability, data integrity and professional design over unnecessary visual effects.
+
+The final result should be a functional, extensible platform suitable for a serious government-technology pilot—not merely a static hackathon presentation.

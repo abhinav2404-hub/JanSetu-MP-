@@ -1,0 +1,6 @@
+{
+  "name": "Samadhan RootCause — MP CM Helpline 181 Analytics",
+  "description": "Preventive grievance analytics layer for Public Service Management and CM Helpline 181: detects recurring root-cause clusters, repeat-location hotspots, resolution-quality signals, and preventive interventions with Hindi/English NLP and governance guardrails.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

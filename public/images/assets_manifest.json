@@ -1,0 +1,35 @@
+{
+  "platform": "JanSetu MP — Madhya Pradesh Public Service Governance Intelligence",
+  "imageRepository": "/public/images/",
+  "guidelines": "Authentic documentary photography of Indian administrative offices, district governance centers, citizen service desks, and field inspections.",
+  "assets": [
+    {
+      "filename": "admin_building_bhopal.webp",
+      "intendedUsage": "Login page background / hero visual",
+      "source": "State Public Works & Architecture Archive (Public Domain)",
+      "licence": "Open Government Data Platform India / CC-BY",
+      "altText": "Historic sandstone administrative architecture in Madhya Pradesh"
+    },
+    {
+      "filename": "district_corridor_sehore.webp",
+      "intendedUsage": "District intelligence & geospatial background",
+      "source": "District Administration Open Media Library",
+      "licence": "Creative Commons Attribution",
+      "altText": "District administrative complex corridor"
+    },
+    {
+      "filename": "lok_seva_kendram_helpdesk.webp",
+      "intendedUsage": "Grievance intake & voice NLP section",
+      "source": "Lok Seva Sansthal Madhya Pradesh",
+      "licence": "Public Sector Open Media",
+      "altText": "Citizen help desk and administrative service interaction center"
+    },
+    {
+      "filename": "field_inspection_phe.webp",
+      "intendedUsage": "Intervention management & outcome verification",
+      "source": "Department of Public Health Engineering Field Unit",
+      "licence": "State Open Governance Repository",
+      "altText": "Engineers and officials conducting water infrastructure field verification"
+    }
+  ]
+}
