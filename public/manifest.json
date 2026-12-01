@@ -1,0 +1,31 @@
+{
+  "id": "/",
+  "name": "Samadhan RootCause — MP CM Helpline 181 Analytics",
+  "short_name": "SamadhanMP",
+  "description": "Preventive grievance analytics platform for Public Service Management and CM Helpline 181 Madhya Pradesh.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#0B2545",
+  "theme_color": "#0B2545",
+  "icons": [
+    {
+      "src": "/pwa-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-maskable-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

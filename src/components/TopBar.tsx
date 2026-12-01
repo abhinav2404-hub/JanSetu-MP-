@@ -25,6 +25,7 @@ import type {
   ViewId,
 } from '../types/grievance';
 import { JanSetuLogoEmblem, MpCrestEmblem } from './CivicBrandArt';
+import { PWAInstallButton } from './PWAInstallButton';
 import { useFirebaseAuth } from './FirebaseProvider';
 import { useLanguage } from './LanguageProvider';
 
@@ -160,6 +161,9 @@ export const TopBar: React.FC<TopBarProps> = ({
               <span>{dataMode === 'real' ? 'REAL DATA' : 'DEMO MODE'}</span>
             </button>
           )}
+
+          {/* PWA Home Screen Install Button */}
+          <PWAInstallButton />
 
           {/* Judge Guided Walkthrough Trigger */}
           {onOpenGuidedDemo && (

@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { motion, AnimatePresence } from 'framer-motion';
 import {
   ArrowRight,
   CheckCircle2,
@@ -297,9 +298,10 @@ export const LoginGateView: React.FC<LoginGateViewProps> = ({
                   { id: 'demo', label: t.quickDemoTab },
                 ] as const
               ).map((item) => (
-                <button
+                <motion.button
                   key={item.id}
                   type="button"
+                  whileTap={{ scale: 0.96 }}
                   onClick={() => {
                     setTab(item.id);
                     setFormNotice(null);
@@ -311,7 +313,7 @@ export const LoginGateView: React.FC<LoginGateViewProps> = ({
                   }`}
                 >
                   {item.label}
-                </button>
+                </motion.button>
               ))}
             </div>
 
@@ -321,267 +323,311 @@ export const LoginGateView: React.FC<LoginGateViewProps> = ({
               </div>
             )}
 
-            {/* TAB 1: SIGN IN */}
-            {tab === 'signin' && (
-              <form onSubmit={handleSignInSubmit} className="mt-4 space-y-3.5">
-                {user && (
-                  <div className="flex items-center justify-between rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200">
-                    <span className="inline-flex items-center gap-2 font-semibold">
-                      <CheckCircle2 className="h-4 w-4 text-[#15803D]" />
-                      Signed in: {user.displayName || user.email}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={handleEnterOfficerDemo}
-                      className="font-bold text-[#15803D] underline"
-                    >
-                      Open
-                    </button>
-                  </div>
-                )}
-
-                <div>
-                  <label className="mb-1 block text-xs font-semibold text-[#0F172A] dark:text-slate-300">
-                    {t.emailLabel}
-                  </label>
-                  <input
-                    type="email"
-                    value={emailInput}
-                    onChange={(e) => setEmailInput(e.target.value)}
-                    placeholder="officer@mp.gov.in"
-                    className="w-full rounded-lg border border-[#CBD5E1] bg-white px-3.5 py-2 text-sm text-[#0F172A] placeholder:text-slate-400 dark:border-[#1D3250] dark:bg-[#091322] dark:text-white"
-                  />
-                </div>
-
-                <div>
-                  <label className="mb-1 block text-xs font-semibold text-[#0F172A] dark:text-slate-300">
-                    {t.passphraseLabel}
-                  </label>
-                  <div className="relative">
-                    <input
-                      type={showPasscode ? 'text' : 'password'}
-                      value={passcodeInput}
-                      onChange={(e) => setPasscodeInput(e.target.value)}
-                      placeholder="Optional for preview access"
-                      className="w-full rounded-lg border border-[#CBD5E1] bg-white py-2 pr-16 pl-3.5 text-sm text-[#0F172A] placeholder:text-slate-400 dark:border-[#1D3250] dark:bg-[#091322] dark:text-white"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowPasscode((v) => !v)}
-                      aria-label={showPasscode ? 'Hide passphrase' : 'Show passphrase'}
-                      className="absolute top-1/2 right-3 inline-flex -translate-y-1/2 items-center gap-1 text-xs font-semibold text-[#475569] hover:text-[#0B2545] dark:text-slate-300"
-                    >
-                      {showPasscode ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
-                      <span>{showPasscode ? 'Hide' : 'Show'}</span>
-                    </button>
-                  </div>
-                </div>
-
-                <button
-                  type="submit"
-                  className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#0B2545] py-2.5 text-sm font-bold text-white transition-colors hover:bg-[#13315C]"
+            {/* TAB PANES WITH ANIMATED TRANSITIONS */}
+            <AnimatePresence mode="wait">
+              {tab === 'signin' && (
+                <motion.div
+                  key="signin"
+                  initial={{ opacity: 0, y: 8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -8 }}
+                  transition={{ duration: 0.18 }}
                 >
-                  <span>{t.signInSecurely}</span>
-                  <ArrowRight className="h-4 w-4" />
-                </button>
+                  <form onSubmit={handleSignInSubmit} className="mt-4 space-y-3.5">
+                    {user && (
+                      <div className="flex items-center justify-between rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200">
+                        <span className="inline-flex items-center gap-2 font-semibold">
+                          <CheckCircle2 className="h-4 w-4 text-[#15803D]" />
+                          Signed in: {user.displayName || user.email}
+                        </span>
+                        <motion.button
+                          type="button"
+                          whileHover={{ scale: 1.05 }}
+                          whileTap={{ scale: 0.95 }}
+                          onClick={handleEnterOfficerDemo}
+                          className="font-bold text-[#15803D] underline"
+                        >
+                          Open
+                        </motion.button>
+                      </div>
+                    )}
 
-                <div className="grid grid-cols-1 gap-2 pt-1 sm:grid-cols-2">
-                  <button
-                    type="button"
-                    onClick={handleEnterCitizenEasy}
-                    className="flex items-center justify-center gap-1.5 rounded-lg border border-[#D97706]/50 bg-amber-50 px-3 py-2 text-xs font-bold text-[#B45309] transition-colors hover:bg-amber-100 dark:border-amber-700/60 dark:bg-amber-950/30 dark:text-amber-300"
-                  >
-                    <Users className="h-3.5 w-3.5 shrink-0" />
-                    <span className="truncate">{t.enterCitizenEasy}</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={handleEnterOfficerDemo}
-                    className="flex items-center justify-center gap-1.5 rounded-lg border border-[#15803D]/45 bg-emerald-50 px-3 py-2 text-xs font-bold text-[#15803D] transition-colors hover:bg-emerald-100 dark:border-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300"
-                  >
-                    <UserCheck className="h-3.5 w-3.5 shrink-0" />
-                    <span className="truncate">{t.enterOfficerPortal}</span>
-                  </button>
-                </div>
-
-                <button
-                  type="button"
-                  disabled={authBusy}
-                  onClick={() => void handleGoogleEnter()}
-                  className="flex w-full items-center justify-center gap-2 rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-xs font-semibold text-[#0F172A] transition-colors hover:bg-[#FAF8F3] disabled:opacity-60 dark:border-[#1D3250] dark:bg-[#091322] dark:text-slate-200"
-                >
-                  {authBusy ? (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  ) : (
-                    <ShieldCheck className="h-3.5 w-3.5 text-[#15803D]" />
-                  )}
-                  <span>Continue with Google SSO</span>
-                </button>
-              </form>
-            )}
-
-            {/* TAB 2: CREATE ACCOUNT */}
-            {tab === 'signup' && (
-              <div className="mt-4">
-                {signupSubmitted ? (
-                  <div className="space-y-4 rounded-lg border border-emerald-200 bg-emerald-50 p-4 text-xs text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200">
-                    <div className="flex items-center gap-2 font-bold">
-                      <CheckCircle2 className="h-4 w-4 text-[#15803D]" />
-                      <span>Workspace Profile Prepared</span>
-                    </div>
-                    <p className="leading-relaxed">
-                      Profile created for <strong>{signupName}</strong> ({signupEmail}) ·{' '}
-                      {signupDepartment}, {signupDistrict}. Enter the portal immediately.
-                    </p>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setAudienceMode('officer');
-                        onEnterPortal(`Registered ${signupName} (${signupDistrict})`);
-                      }}
-                      className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#15803D] py-2.5 text-sm font-bold text-white hover:bg-[#166534]"
-                    >
-                      <span>Enter Main Portal</span>
-                      <ArrowRight className="h-4 w-4" />
-                    </button>
-                  </div>
-                ) : (
-                  <form onSubmit={handleSignupSubmit} className="space-y-3">
                     <div>
                       <label className="mb-1 block text-xs font-semibold text-[#0F172A] dark:text-slate-300">
-                        Full Name
-                      </label>
-                      <input
-                        type="text"
-                        required
-                        value={signupName}
-                        onChange={(e) => setSignupName(e.target.value)}
-                        placeholder="e.g., Dr. Kavita Sharma"
-                        className="w-full rounded-lg border border-[#CBD5E1] bg-white px-3.5 py-2 text-sm text-[#0F172A] dark:border-[#1D3250] dark:bg-[#091322] dark:text-white"
-                      />
-                    </div>
-                    <div>
-                      <label className="mb-1 block text-xs font-semibold text-[#0F172A] dark:text-slate-300">
-                        Email Address
+                        {t.emailLabel}
                       </label>
                       <input
                         type="email"
-                        required
-                        value={signupEmail}
-                        onChange={(e) => setSignupEmail(e.target.value)}
-                        placeholder="name@mp.gov.in"
-                        className="w-full rounded-lg border border-[#CBD5E1] bg-white px-3.5 py-2 text-sm text-[#0F172A] dark:border-[#1D3250] dark:bg-[#091322] dark:text-white"
+                        value={emailInput}
+                        onChange={(e) => setEmailInput(e.target.value)}
+                        placeholder="officer@mp.gov.in"
+                        className="w-full rounded-lg border border-[#CBD5E1] bg-white px-3.5 py-2 text-sm text-[#0F172A] placeholder:text-slate-400 dark:border-[#1D3250] dark:bg-[#091322] dark:text-white"
                       />
                     </div>
-                    <div className="grid grid-cols-2 gap-2.5">
-                      <div>
-                        <label className="mb-1 block text-xs font-semibold text-[#0F172A] dark:text-slate-300">
-                          Department
-                        </label>
-                        <select
-                          value={signupDepartment}
-                          onChange={(e) => setSignupDepartment(e.target.value)}
-                          className="w-full rounded-lg border border-[#CBD5E1] bg-white px-2.5 py-2 text-xs text-[#0F172A] dark:border-[#1D3250] dark:bg-[#091322] dark:text-white"
+
+                    <div>
+                      <label className="mb-1 block text-xs font-semibold text-[#0F172A] dark:text-slate-300">
+                        {t.passphraseLabel}
+                      </label>
+                      <div className="relative">
+                        <input
+                          type={showPasscode ? 'text' : 'password'}
+                          value={passcodeInput}
+                          onChange={(e) => setPasscodeInput(e.target.value)}
+                          placeholder="Optional for preview access"
+                          className="w-full rounded-lg border border-[#CBD5E1] bg-white py-2 pr-16 pl-3.5 text-sm text-[#0F172A] placeholder:text-slate-400 dark:border-[#1D3250] dark:bg-[#091322] dark:text-white"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowPasscode((v) => !v)}
+                          aria-label={showPasscode ? 'Hide passphrase' : 'Show passphrase'}
+                          className="absolute top-1/2 right-3 inline-flex -translate-y-1/2 items-center gap-1 text-xs font-semibold text-[#475569] hover:text-[#0B2545] dark:text-slate-300"
                         >
-                          <option>Public Health Engineering (PHE)</option>
-                          <option>Energy / DISCOM</option>
-                          <option>Urban Administration &amp; Housing</option>
-                          <option>Revenue Department</option>
-                          <option>Food &amp; Civil Supplies</option>
-                        </select>
-                      </div>
-                      <div>
-                        <label className="mb-1 block text-xs font-semibold text-[#0F172A] dark:text-slate-300">
-                          District
-                        </label>
-                        <select
-                          value={signupDistrict}
-                          onChange={(e) => setSignupDistrict(e.target.value)}
-                          className="w-full rounded-lg border border-[#CBD5E1] bg-white px-2.5 py-2 text-xs text-[#0F172A] dark:border-[#1D3250] dark:bg-[#091322] dark:text-white"
-                        >
-                          <option>Bhopal</option>
-                          <option>Sehore</option>
-                          <option>Raisen</option>
-                          <option>Vidisha</option>
-                          <option>Narmadapuram</option>
-                        </select>
+                          {showPasscode ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                          <span>{showPasscode ? 'Hide' : 'Show'}</span>
+                        </button>
                       </div>
                     </div>
-                    <button
+
+                    <motion.button
                       type="submit"
-                      disabled={signupBusy}
-                      className="mt-2 flex w-full items-center justify-center gap-2 rounded-lg bg-[#0B2545] py-2.5 text-sm font-bold text-white hover:bg-[#13315C] disabled:opacity-60"
+                      whileHover={{ scale: 1.02, y: -1 }}
+                      whileTap={{ scale: 0.98 }}
+                      className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#0B2545] py-2.5 text-sm font-bold text-white transition-colors hover:bg-[#13315C]"
                     >
-                      {signupBusy ? (
-                        <Loader2 className="h-4 w-4 animate-spin" />
-                      ) : (
-                        <UserPlus className="h-4 w-4" />
-                      )}
-                      <span>Create Account &amp; Enter</span>
-                    </button>
-                  </form>
-                )}
-              </div>
-            )}
+                      <span>{t.signInSecurely}</span>
+                      <ArrowRight className="h-4 w-4" />
+                    </motion.button>
 
-            {/* TAB 3: QUICK DEMO */}
-            {tab === 'demo' && (
-              <div className="mt-4 space-y-3">
-                <div className="space-y-2">
-                  {availableRoles.slice(0, 4).map((role) => {
-                    const isSelected = activeRoleCode === role.code;
-                    return (
-                      <button
-                        key={role.code}
+                    <div className="grid grid-cols-1 gap-2 pt-1 sm:grid-cols-2">
+                      <motion.button
                         type="button"
-                        onClick={() => onChangeRoleCode(role.code)}
-                        className={`flex w-full items-start justify-between gap-3 rounded-lg border p-3 text-left transition-colors ${
-                          isSelected
-                            ? 'border-[#0B2545] bg-[#FAF8F3] dark:border-[#D97706] dark:bg-[#13253F]'
-                            : 'border-[#E2DDD2] hover:bg-[#FAF8F3] dark:border-[#1D3250] dark:hover:bg-[#13253F]'
-                        }`}
+                        whileHover={{ scale: 1.02, y: -1 }}
+                        whileTap={{ scale: 0.98 }}
+                        onClick={handleEnterCitizenEasy}
+                        className="flex items-center justify-center gap-1.5 rounded-lg border border-[#D97706]/50 bg-amber-50 px-3 py-2 text-xs font-bold text-[#B45309] transition-colors hover:bg-amber-100 dark:border-amber-700/60 dark:bg-amber-950/30 dark:text-amber-300"
                       >
-                        <div>
-                          <div className="text-xs font-bold text-[#0B2545] dark:text-white">
-                            {role.name}
-                          </div>
-                          <div className="mt-0.5 text-[11px] text-[#475569] dark:text-slate-400">
-                            {role.desc}
-                          </div>
-                        </div>
-                        <span
-                          className={`mt-1 h-4 w-4 shrink-0 rounded-full border-2 ${
-                            isSelected
-                              ? 'border-[#0B2545] bg-[#0B2545] dark:border-[#D97706] dark:bg-[#D97706]'
-                              : 'border-slate-300 dark:border-slate-600'
-                          }`}
-                        />
-                      </button>
-                    );
-                  })}
-                </div>
+                        <Users className="h-3.5 w-3.5 shrink-0" />
+                        <span className="truncate">{t.enterCitizenEasy}</span>
+                      </motion.button>
 
-                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                  <button
-                    type="button"
-                    onClick={handleEnterCitizenEasy}
-                    className="flex items-center justify-center gap-1.5 rounded-lg border border-[#D97706]/50 bg-amber-50 py-2.5 text-xs font-bold text-[#B45309] hover:bg-amber-100"
-                  >
-                    <Users className="h-3.5 w-3.5" />
-                    <span>{t.enterCitizenEasy}</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleEnterOfficerDemo}
-                    className="flex items-center justify-center gap-1.5 rounded-lg bg-[#0B2545] py-2.5 text-xs font-bold text-white hover:bg-[#13315C]"
-                  >
-                    <span>{t.enterOfficerPortal}</span>
-                    <ArrowRight className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-              </div>
-            )}
+                      <motion.button
+                        type="button"
+                        whileHover={{ scale: 1.02, y: -1 }}
+                        whileTap={{ scale: 0.98 }}
+                        onClick={handleEnterOfficerDemo}
+                        className="flex items-center justify-center gap-1.5 rounded-lg border border-[#15803D]/45 bg-emerald-50 px-3 py-2 text-xs font-bold text-[#15803D] transition-colors hover:bg-emerald-100 dark:border-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300"
+                      >
+                        <UserCheck className="h-3.5 w-3.5 shrink-0" />
+                        <span className="truncate">{t.enterOfficerPortal}</span>
+                      </motion.button>
+                    </div>
+
+                    <motion.button
+                      type="button"
+                      whileHover={{ scale: 1.02, y: -1 }}
+                      whileTap={{ scale: 0.98 }}
+                      disabled={authBusy}
+                      onClick={() => void handleGoogleEnter()}
+                      className="flex w-full items-center justify-center gap-2 rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-xs font-semibold text-[#0F172A] transition-colors hover:bg-[#FAF8F3] disabled:opacity-60 dark:border-[#1D3250] dark:bg-[#091322] dark:text-slate-200"
+                    >
+                      {authBusy ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <ShieldCheck className="h-3.5 w-3.5 text-[#15803D]" />
+                      )}
+                      <span>Continue with Google SSO</span>
+                    </motion.button>
+                  </form>
+                </motion.div>
+              )}
+
+              {/* TAB 2: CREATE ACCOUNT */}
+              {tab === 'signup' && (
+                <motion.div
+                  key="signup"
+                  initial={{ opacity: 0, y: 8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -8 }}
+                  transition={{ duration: 0.18 }}
+                  className="mt-4"
+                >
+                  {signupSubmitted ? (
+                    <div className="space-y-4 rounded-lg border border-emerald-200 bg-emerald-50 p-4 text-xs text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200">
+                      <div className="flex items-center gap-2 font-bold">
+                        <CheckCircle2 className="h-4 w-4 text-[#15803D]" />
+                        <span>Workspace Profile Prepared</span>
+                      </div>
+                      <p className="leading-relaxed">
+                        Profile created for <strong>{signupName}</strong> ({signupEmail}) ·{' '}
+                        {signupDepartment}, {signupDistrict}. Enter the portal immediately.
+                      </p>
+                      <motion.button
+                        type="button"
+                        whileHover={{ scale: 1.02, y: -1 }}
+                        whileTap={{ scale: 0.98 }}
+                        onClick={() => {
+                          setAudienceMode('officer');
+                          onEnterPortal(`Registered ${signupName} (${signupDistrict})`);
+                        }}
+                        className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#15803D] py-2.5 text-sm font-bold text-white hover:bg-[#166534]"
+                      >
+                        <span>Enter Main Portal</span>
+                        <ArrowRight className="h-4 w-4" />
+                      </motion.button>
+                    </div>
+                  ) : (
+                    <form onSubmit={handleSignupSubmit} className="space-y-3">
+                      <div>
+                        <label className="mb-1 block text-xs font-semibold text-[#0F172A] dark:text-slate-300">
+                          Full Name
+                        </label>
+                        <input
+                          type="text"
+                          required
+                          value={signupName}
+                          onChange={(e) => setSignupName(e.target.value)}
+                          placeholder="e.g., Dr. Kavita Sharma"
+                          className="w-full rounded-lg border border-[#CBD5E1] bg-white px-3.5 py-2 text-sm text-[#0F172A] dark:border-[#1D3250] dark:bg-[#091322] dark:text-white"
+                        />
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-xs font-semibold text-[#0F172A] dark:text-slate-300">
+                          Email Address
+                        </label>
+                        <input
+                          type="email"
+                          required
+                          value={signupEmail}
+                          onChange={(e) => setSignupEmail(e.target.value)}
+                          placeholder="name@mp.gov.in"
+                          className="w-full rounded-lg border border-[#CBD5E1] bg-white px-3.5 py-2 text-sm text-[#0F172A] dark:border-[#1D3250] dark:bg-[#091322] dark:text-white"
+                        />
+                      </div>
+                      <div className="grid grid-cols-2 gap-2.5">
+                        <div>
+                          <label className="mb-1 block text-xs font-semibold text-[#0F172A] dark:text-slate-300">
+                            Department
+                          </label>
+                          <select
+                            value={signupDepartment}
+                            onChange={(e) => setSignupDepartment(e.target.value)}
+                            className="w-full rounded-lg border border-[#CBD5E1] bg-white px-2.5 py-2 text-xs text-[#0F172A] dark:border-[#1D3250] dark:bg-[#091322] dark:text-white"
+                          >
+                            <option>Public Health Engineering (PHE)</option>
+                            <option>Energy / DISCOM</option>
+                            <option>Urban Administration &amp; Housing</option>
+                            <option>Revenue Department</option>
+                            <option>Food &amp; Civil Supplies</option>
+                          </select>
+                        </div>
+                        <div>
+                          <label className="mb-1 block text-xs font-semibold text-[#0F172A] dark:text-slate-300">
+                            District
+                          </label>
+                          <select
+                            value={signupDistrict}
+                            onChange={(e) => setSignupDistrict(e.target.value)}
+                            className="w-full rounded-lg border border-[#CBD5E1] bg-white px-2.5 py-2 text-xs text-[#0F172A] dark:border-[#1D3250] dark:bg-[#091322] dark:text-white"
+                          >
+                            <option>Bhopal</option>
+                            <option>Sehore</option>
+                            <option>Raisen</option>
+                            <option>Vidisha</option>
+                            <option>Narmadapuram</option>
+                          </select>
+                        </div>
+                      </div>
+                      <motion.button
+                        type="submit"
+                        whileHover={{ scale: 1.02, y: -1 }}
+                        whileTap={{ scale: 0.98 }}
+                        disabled={signupBusy}
+                        className="mt-2 flex w-full items-center justify-center gap-2 rounded-lg bg-[#0B2545] py-2.5 text-sm font-bold text-white hover:bg-[#13315C] disabled:opacity-60"
+                      >
+                        {signupBusy ? (
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                        ) : (
+                          <UserPlus className="h-4 w-4" />
+                        )}
+                        <span>Create Account &amp; Enter</span>
+                      </motion.button>
+                    </form>
+                  )}
+                </motion.div>
+              )}
+
+              {/* TAB 3: QUICK DEMO */}
+              {tab === 'demo' && (
+                <motion.div
+                  key="demo"
+                  initial={{ opacity: 0, y: 8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -8 }}
+                  transition={{ duration: 0.18 }}
+                  className="mt-4 space-y-3"
+                >
+                  <div className="space-y-2">
+                    {availableRoles.slice(0, 4).map((role) => {
+                      const isSelected = activeRoleCode === role.code;
+                      return (
+                        <motion.button
+                          key={role.code}
+                          type="button"
+                          whileHover={{ scale: 1.015, x: 2 }}
+                          whileTap={{ scale: 0.985 }}
+                          onClick={() => onChangeRoleCode(role.code)}
+                          className={`flex w-full items-start justify-between gap-3 rounded-lg border p-3 text-left transition-colors ${
+                            isSelected
+                              ? 'border-[#0B2545] bg-[#FAF8F3] dark:border-[#D97706] dark:bg-[#13253F]'
+                              : 'border-[#E2DDD2] hover:bg-[#FAF8F3] dark:border-[#1D3250] dark:hover:bg-[#13253F]'
+                          }`}
+                        >
+                          <div>
+                            <div className="text-xs font-bold text-[#0B2545] dark:text-white">
+                              {role.name}
+                            </div>
+                            <div className="mt-0.5 text-[11px] text-[#475569] dark:text-slate-400">
+                              {role.desc}
+                            </div>
+                          </div>
+                          <span
+                            className={`mt-1 h-4 w-4 shrink-0 rounded-full border-2 ${
+                              isSelected
+                                ? 'border-[#0B2545] bg-[#0B2545] dark:border-[#D97706] dark:bg-[#D97706]'
+                                : 'border-slate-300 dark:border-slate-600'
+                            }`}
+                          />
+                        </motion.button>
+                      );
+                    })}
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    <motion.button
+                      type="button"
+                      whileHover={{ scale: 1.02, y: -1 }}
+                      whileTap={{ scale: 0.98 }}
+                      onClick={handleEnterCitizenEasy}
+                      className="flex items-center justify-center gap-1.5 rounded-lg border border-[#D97706]/50 bg-amber-50 py-2.5 text-xs font-bold text-[#B45309] hover:bg-amber-100"
+                    >
+                      <Users className="h-3.5 w-3.5" />
+                      <span>{t.enterCitizenEasy}</span>
+                    </motion.button>
+                    <motion.button
+                      type="button"
+                      whileHover={{ scale: 1.02, y: -1 }}
+                      whileTap={{ scale: 0.98 }}
+                      onClick={handleEnterOfficerDemo}
+                      className="flex items-center justify-center gap-1.5 rounded-lg bg-[#0B2545] py-2.5 text-xs font-bold text-white hover:bg-[#13315C]"
+                    >
+                      <span>{t.enterOfficerPortal}</span>
+                      <ArrowRight className="h-3.5 w-3.5" />
+                    </motion.button>
+                  </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
 
             {/* Official Privacy Notice */}
             <div className="civic-callout-warm mt-5 rounded-lg p-3.5">

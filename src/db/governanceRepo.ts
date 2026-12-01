@@ -501,7 +501,32 @@ export async function createIngestionBatchInDb(
     return listIngestionBatchesFromDb();
   }
   await ensureGovernanceSeeded();
-  await db.insert(ingestionBatches).values(batch);
+  await db
+    .insert(ingestionBatches)
+    .values(batch)
+    .onConflictDoUpdate({
+      target: ingestionBatches.id,
+      set: {
+        fileName: batch.fileName,
+        format: batch.format,
+        dataMode: batch.dataMode,
+        sourceName: batch.sourceName,
+        dataPeriod: batch.dataPeriod,
+        qualityScorePct: batch.qualityScorePct,
+        checkBreakdown: batch.checkBreakdown,
+        totalRows: batch.totalRows,
+        validRows: batch.validRows,
+        quarantinedRows: batch.quarantinedRows,
+        duplicateRows: batch.duplicateRows,
+        piiRedactedCount: batch.piiRedactedCount,
+        status: batch.status,
+        previewRows: batch.previewRows,
+        validationErrors: batch.validationErrors,
+        uploadedBy: batch.uploadedBy,
+        approvedBy: batch.approvedBy,
+        updatedAt: new Date(),
+      },
+    });
   await addAuditEntryInDb({
     actorRole: batch.uploadedBy,
     actorUid,
@@ -735,7 +760,7 @@ export async function createInterventionInDb(params: {
   const today = new Date().toISOString().slice(0, 10);
   const id = `pi-${Date.now().toString().slice(-6)}`;
   const deptTag = params.department.slice(0, 3).toUpperCase().replace(/[^A-Z]/g, 'X') || 'GOV';
-  const interventionCode = `INT-${deptTag}-2026-${Math.floor(10 + Math.random() * 89)}`;
+  const interventionCode = `INT-${deptTag}-2026-${Date.now().toString().slice(-4)}${Math.floor(10 + Math.random() * 89)}`;
   const baselineRepeat = params.baselineRepeatPct ?? 24.0;
 
   const newRecord: PreventiveInterventionRecord = {
