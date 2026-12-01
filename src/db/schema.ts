@@ -12,13 +12,20 @@ import {
 import type {
   AlertLifecycleStatus,
   AlertReviewEvent,
+  AlternativeExplanation,
   AuditEntry,
+  ClassificationOverride,
+  DataEnvironmentMode,
+  DataQualityCheckBreakdown,
   InterventionAction,
   InterventionLifecycleStatus,
   InterventionMilestone,
+  InterventionProgressEvent,
   PermissionCode,
+  PriorityLevel,
   ReviewDecision,
   RoleCode,
+  SupportingDocumentRef,
   TrendSeverity,
 } from '../types/grievance.ts';
 
@@ -54,13 +61,23 @@ export const grievanceClusters = pgTable('grievance_clusters', {
   paperClosureRatePct: real('paper_closure_rate_pct').notNull(),
   avgTimeToIdentifyDays: real('avg_time_to_identify_days').notNull(),
   severity: text('severity').$type<TrendSeverity>().notNull(),
+  confidenceScore: real('confidence_score').notNull().default(0.84),
   rootCauseHypothesis: text('root_cause_hypothesis').notNull(),
+  alternativeExplanations: jsonb('alternative_explanations')
+    .$type<AlternativeExplanation[]>()
+    .notNull()
+    .default([]),
   explainableSignals: jsonb('explain_signals').$type<string[]>().notNull(),
   recommendedIntervention: text('recommended_intervention').notNull(),
+  suggestedPriority: text('suggested_priority').$type<PriorityLevel>().notNull().default('high'),
+  verificationRequirements: text('verification_requirements')
+    .notNull()
+    .default('Photo-verified site inspection & 14-day repeat tracking log.'),
   reviewDecision: text('review_decision').$type<ReviewDecision>().notNull().default('pending'),
   officerFeedbackNote: text('officer_feedback_note').notNull().default(''),
   reviewedBy: text('reviewed_by'),
   reviewedAt: text('reviewed_at'),
+  overriddenClassification: jsonb('overridden_classification').$type<ClassificationOverride | null>(),
   aiPreventiveMemo: text('ai_preventive_memo'),
   interventionData: jsonb('intervention_data').$type<InterventionAction>().notNull(),
   sortOrder: integer('sort_order').notNull().default(100),
@@ -146,7 +163,12 @@ export const taxonomyCategories = pgTable('taxonomy_categories', {
 export const ingestionBatches = pgTable('ingestion_batches', {
   id: text('id').primaryKey(),
   fileName: text('file_name').notNull(),
-  format: text('format').$type<'csv' | 'json'>().notNull(),
+  format: text('format').$type<'csv' | 'json' | 'xlsx' | 'xls'>().notNull(),
+  dataMode: text('data_mode').$type<DataEnvironmentMode>().default('demo'),
+  sourceName: text('source_name'),
+  dataPeriod: text('data_period'),
+  qualityScorePct: real('quality_score_pct'),
+  checkBreakdown: jsonb('check_breakdown').$type<DataQualityCheckBreakdown | null>(),
   totalRows: integer('total_rows').notNull(),
   validRows: integer('valid_rows').notNull(),
   quarantinedRows: integer('quarantined_rows').notNull(),
@@ -202,12 +224,25 @@ export const preventiveInterventions = pgTable('preventive_interventions', {
   department: text('department').notNull(),
   district: text('district').notNull(),
   responsibleOfficer: text('responsible_officer').notNull(),
+  priority: text('priority').$type<PriorityLevel>().notNull().default('high'),
   title: text('title').notNull(),
   proposedAction: text('proposed_action').notNull(),
+  verificationRequirements: text('verification_requirements')
+    .notNull()
+    .default('Field supervisor verification & 14-day repeat rate comparison'),
   approvalStatus: text('approval_status').$type<InterventionLifecycleStatus>().notNull(),
+  supervisorReviewedBy: text('supervisor_reviewed_by'),
   startDate: text('start_date').notNull(),
   dueDate: text('due_date').notNull(),
   milestones: jsonb('milestones').$type<InterventionMilestone[]>().notNull(),
+  progressHistory: jsonb('progress_history')
+    .$type<InterventionProgressEvent[]>()
+    .notNull()
+    .default([]),
+  supportingDocuments: jsonb('supporting_documents')
+    .$type<SupportingDocumentRef[]>()
+    .notNull()
+    .default([]),
   expectedOutcome: text('expected_outcome').notNull(),
   actualOutcome: text('actual_outcome').notNull(),
   baselineRepeatPct: real('baseline_repeat_pct').notNull(),

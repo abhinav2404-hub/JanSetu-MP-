@@ -48,7 +48,7 @@ function base64PcmToFloat32(base64: string): Float32Array {
 }
 
 export const AssistantView: React.FC = () => {
-  const { user, signInWithGoogle, getFreshIdToken } = useFirebaseAuth();
+  const { user, authError, signInWithGoogle, getFreshIdToken } = useFirebaseAuth();
   const { language } = useLanguage();
 
   // Multi-turn Chatbot state
@@ -127,8 +127,14 @@ export const AssistantView: React.FC = () => {
     if (raw.length < 2 || chatBusy) return;
 
     if (!user) {
-      await signInWithGoogle();
-      return;
+      const signedUser = await signInWithGoogle();
+      if (!signedUser) {
+        setChatError(
+          authError ||
+            'Officer Google sign-in is required to chat with the JanSetu Advisor.'
+        );
+        return;
+      }
     }
 
     setChatError(null);

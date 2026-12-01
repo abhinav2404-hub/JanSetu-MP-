@@ -1,7 +1,39 @@
-import React, { useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Canvas, useFrame } from '@react-three/fiber';
 import { Float, MeshDistortMaterial } from '@react-three/drei';
 import * as THREE from 'three';
+
+class CanvasErrorBoundary extends React.Component<
+  { children: React.ReactNode },
+  { hasError: boolean }
+> {
+  state = { hasError: false };
+  static getDerivedStateFromError() {
+    return { hasError: true };
+  }
+  componentDidCatch() {
+    // Fallback cleanly to authoritative navy hero background when WebGL fails
+  }
+  render() {
+    if (this.state.hasError) return null;
+    return this.props.children;
+  }
+}
+
+function detectWebGLSupport(): boolean {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return false;
+  try {
+    const canvas = document.createElement('canvas');
+    return Boolean(
+      window.WebGLRenderingContext &&
+        (canvas.getContext('webgl2') ||
+          canvas.getContext('webgl') ||
+          canvas.getContext('experimental-webgl'))
+    );
+  } catch {
+    return false;
+  }
+}
 
 function RotatingGeometry() {
   const meshRef = useRef<THREE.Mesh>(null);
@@ -98,18 +130,30 @@ function SubtleBackgroundGrid() {
 }
 
 export const Login3DBackground: React.FC = () => {
+  const [webglReady, setWebglReady] = useState(false);
+
+  useEffect(() => {
+    setWebglReady(detectWebGLSupport());
+  }, []);
+
+  if (!webglReady) {
+    return null;
+  }
+
   return (
     <div className="pointer-events-none absolute inset-0 z-0 overflow-hidden opacity-60">
-      <Canvas
-        camera={{ position: [0, 0, 7], fov: 45 }}
-        gl={{ antialias: true, alpha: true }}
-      >
-        <ambientLight intensity={1.2} />
-        <directionalLight position={[10, 10, 5]} intensity={1.5} color="#FAF8F3" />
-        <pointLight position={[-6, -4, 2]} intensity={2} color="#D9823B" />
-        <RotatingGeometry />
-        <SubtleBackgroundGrid />
-      </Canvas>
+      <CanvasErrorBoundary>
+        <Canvas
+          camera={{ position: [0, 0, 7], fov: 45 }}
+          gl={{ antialias: true, alpha: true }}
+        >
+          <ambientLight intensity={1.2} />
+          <directionalLight position={[10, 10, 5]} intensity={1.5} color="#FAF8F3" />
+          <pointLight position={[-6, -4, 2]} intensity={2} color="#D9823B" />
+          <RotatingGeometry />
+          <SubtleBackgroundGrid />
+        </Canvas>
+      </CanvasErrorBoundary>
     </div>
   );
 };

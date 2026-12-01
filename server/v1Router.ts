@@ -1,18 +1,22 @@
 import express, { type NextFunction, type Response } from 'express';
 import type {
   AlertLifecycleStatus,
+  DataEnvironmentMode,
   InterventionLifecycleStatus,
   InterventionMilestone,
   PermissionCode,
+  PriorityLevel,
   RoleCode,
 } from '../src/types/grievance.ts';
 import {
   approveOrRejectBatchInDb,
   createExportJobInDb,
   createIngestionBatchInDb,
+  createInterventionInDb,
   createTaxonomyCategoryInDb,
   ensureGovernanceSeeded,
   findOfficerAccountByEmail,
+  getIngestionBatchByIdFromDb,
   getPermissionsForRole,
   inviteOfficerAccountInDb,
   listAlertsFromDb,
@@ -24,6 +28,7 @@ import {
   listRolesFromDb,
   listSystemSettingsFromDb,
   listTaxonomyFromDb,
+  resetGovernanceDemoStateInDb,
   transitionAlertInDb,
   transitionInterventionInDb,
   updateModelGovernanceInDb,
@@ -34,11 +39,17 @@ import {
 import {
   addAuditEntryInDb,
   getAuditLogsForExport,
+  getEnvironmentState,
   loadPilotStateFromDb,
+  queryGrievancesFromDb,
+  registerRealDatasetGrievances,
+  resetPilotDemoStateInDb,
+  setEnvironmentMode,
 } from '../src/db/pilotRepo.ts';
 import { optionalAuth, requireAuth, type AuthRequest } from '../src/middleware/auth.ts';
 import { buildAllAnalyticsContracts, type AnalyticsFilterQuery } from './analyticsService.ts';
-import { redactPii } from './piiRedactor.ts';
+import { parseAndValidateDataset } from './dataQualityService.ts';
+import { buildPredictionEnginePayload } from './predictionService.ts';
 
 const VALID_ROLES: RoleCode[] = [
   'platform_super_admin',
@@ -121,25 +132,6 @@ function requirePermission(permission: PermissionCode) {
   };
 }
 
-function parseCsvLine(line: string): string[] {
-  const result: string[] = [];
-  let current = '';
-  let inQuotes = false;
-  for (let i = 0; i < line.length; i++) {
-    const ch = line[i];
-    if (ch === '"') {
-      inQuotes = !inQuotes;
-    } else if (ch === ',' && !inQuotes) {
-      result.push(current.trim());
-      current = '';
-    } else {
-      current += ch;
-    }
-  }
-  result.push(current.trim());
-  return result;
-}
-
 export function createV1Router() {
   const router = express.Router();
 
@@ -156,7 +148,15 @@ export function createV1Router() {
       paths: {
         '/api/v1/auth/me': { get: { summary: 'Get authenticated officer profile & RBAC permissions' } },
         '/api/v1/auth/logout-all': { post: { summary: 'Revoke all sessions and record audit event' } },
-        '/api/v1/analytics/suite': { get: { summary: 'Fetch all 15 standardized Analytics Data Contracts' } },
+        '/api/v1/environment': {
+          get: { summary: 'Get active data environment mode (demo vs real) & approved real datasets' },
+          post: { summary: 'Switch between DEMO MODE and REAL DATA MODE' },
+        },
+        '/api/v1/demo/reset': { post: { summary: 'Reset demo scenario to clean reproducible baseline' } },
+        '/api/v1/grievances': { get: { summary: 'Search & filter de-identified grievances with timelines and duplicate groups' } },
+        '/api/v1/predictions': { get: { summary: 'Predictive forecast, anomaly spikes, and rolling-origin historical backtesting' } },
+        '/api/v1/predictions/backtest-report': { get: { summary: 'Download CSV backtesting accuracy & forecast calibration report' } },
+        '/api/v1/analytics/suite': { get: { summary: 'Fetch all standardized Analytics Data Contracts' } },
         '/api/v1/analytics/overview': { get: { summary: 'Overview KPI summary' } },
         '/api/v1/analytics/grievance-trend': { get: { summary: 'Graph 1: Grievance volume trend' } },
         '/api/v1/analytics/category-distribution': { get: { summary: 'Graph 2: Category distribution' } },
@@ -171,12 +171,16 @@ export function createV1Router() {
         '/api/v1/analytics/outcomes': { get: { summary: 'Graph 13: Before/after observational outcomes' } },
         '/api/v1/analytics/data-quality': { get: { summary: 'Graph 14: Data completeness & redaction checks' } },
         '/api/v1/analytics/feedback': { get: { summary: 'Graph 15: Officer feedback breakdown' } },
-        '/api/v1/ingestion/batches': { get: { summary: 'List ingestion batches' }, post: { summary: 'Upload CSV/JSON dataset batch' } },
+        '/api/v1/ingestion/batches': { get: { summary: 'List ingestion batches' }, post: { summary: 'Upload CSV/JSON/Excel dataset batch with quality inspection' } },
+        '/api/v1/ingestion/batches/{id}/report': { get: { summary: 'Download Data Quality Inspection Report (CSV)' } },
         '/api/v1/ingestion/batches/{id}/approve': { post: { summary: 'Approve staged ingestion batch' } },
         '/api/v1/alerts': { get: { summary: 'List governance alerts' } },
         '/api/v1/alerts/{id}/transition': { post: { summary: 'Transition alert lifecycle status' } },
-        '/api/v1/interventions': { get: { summary: 'List preventive interventions' } },
-        '/api/v1/interventions/{id}/transition': { post: { summary: 'Approve/update intervention & milestones' } },
+        '/api/v1/interventions': {
+          get: { summary: 'List preventive interventions' },
+          post: { summary: 'Create new preventive intervention from cluster/alert recommendation' },
+        },
+        '/api/v1/interventions/{id}/transition': { post: { summary: 'Approve/update intervention, milestones, progress history, and documents' } },
         '/api/v1/models': { get: { summary: 'List AI model governance registry' } },
         '/api/v1/reports': { get: { summary: 'List generated export jobs' } },
         '/api/v1/users': { get: { summary: 'List officer accounts' } },
@@ -185,6 +189,183 @@ export function createV1Router() {
         '/api/v1/audit-events': { get: { summary: 'Read immutable audit trail' } },
       },
     });
+  });
+
+  // Environment Mode Separation (DEMO vs REAL DATA) & Reproducible Demo Reset
+  router.get('/environment', (_req, res) => {
+    try {
+      res.json(getEnvironmentState());
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : 'Environment lookup failed.' });
+    }
+  });
+
+  router.post(
+    '/environment',
+    requireAuth,
+    rateLimit(25),
+    async (req: AuthRequest, res) => {
+      try {
+        const { mode, activeBatchId, batchId, actorRole } = req.body ?? {};
+        const nextMode: DataEnvironmentMode = mode === 'real' ? 'real' : 'demo';
+        const resolvedBatchId =
+          typeof activeBatchId === 'string' && activeBatchId
+            ? activeBatchId
+            : typeof batchId === 'string' && batchId
+              ? batchId
+              : undefined;
+        const state = await setEnvironmentMode({
+          mode: nextMode,
+          activeBatchId: resolvedBatchId,
+          actorRole: typeof actorRole === 'string' && actorRole ? actorRole : req.user?.email || 'Officer',
+          actorUid: req.user?.uid,
+        });
+        res.json(state);
+      } catch (err) {
+        res.status(500).json({ error: err instanceof Error ? err.message : 'Environment update failed.' });
+      }
+    }
+  );
+
+  router.post(
+    '/demo/reset',
+    requireAuth,
+    rateLimit(10),
+    async (req: AuthRequest, res) => {
+      try {
+        const actorRole =
+          typeof req.body?.actorRole === 'string' && req.body.actorRole
+            ? req.body.actorRole
+            : req.user?.email || 'Officer';
+        await resetPilotDemoStateInDb(actorRole);
+        await resetGovernanceDemoStateInDb();
+        const [pilotState, alerts, interventions, batches] = await Promise.all([
+          loadPilotStateFromDb(),
+          listAlertsFromDb(),
+          listInterventionsFromDb(),
+          listIngestionBatchesFromDb(),
+        ]);
+        res.json({
+          reset: true,
+          environment: getEnvironmentState(),
+          pilotState,
+          alerts,
+          interventions,
+          batches,
+        });
+      } catch (err) {
+        res.status(500).json({ error: err instanceof Error ? err.message : 'Demo reset failed.' });
+      }
+    }
+  );
+
+  // Module B: Grievance Intelligence Ledger
+  router.get('/grievances', async (req, res) => {
+    try {
+      const result = await queryGrievancesFromDb({
+        district: typeof req.query.district === 'string' ? req.query.district : undefined,
+        department: typeof req.query.department === 'string' ? req.query.department : undefined,
+        status: typeof req.query.status === 'string' ? req.query.status : undefined,
+        duplicateOnly: req.query.duplicateOnly === 'true',
+        search: typeof req.query.search === 'string' ? req.query.search : undefined,
+      });
+      res.json(result);
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : 'Grievance query failed.' });
+    }
+  });
+
+  // Module D: Predictive Governance Engine & Honest Historical Backtesting
+  router.get('/predictions', async (req, res) => {
+    try {
+      const [pilotState, grvResult] = await Promise.all([
+        loadPilotStateFromDb(),
+        queryGrievancesFromDb({}),
+      ]);
+      const hRaw = Number(req.query.horizonDays);
+      const horizonDays: 14 | 30 | 60 = hRaw === 14 ? 14 : hRaw === 60 ? 60 : 30;
+      const payload = buildPredictionEnginePayload({
+        pilotState,
+        grievances: grvResult.grievances,
+        district: typeof req.query.district === 'string' ? req.query.district : 'All Districts',
+        department:
+          typeof req.query.department === 'string' ? req.query.department : 'All Departments',
+        horizonDays,
+      });
+      res.json(payload);
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : 'Prediction engine failed.' });
+    }
+  });
+
+  router.get('/predictions/backtest-report', async (req, res) => {
+    try {
+      const [pilotState, grvResult] = await Promise.all([
+        loadPilotStateFromDb(),
+        queryGrievancesFromDb({}),
+      ]);
+      const hRaw = Number(req.query.horizonDays);
+      const horizonDays: 14 | 30 | 60 = hRaw === 14 ? 14 : hRaw === 60 ? 60 : 30;
+      const payload = buildPredictionEnginePayload({
+        pilotState,
+        grievances: grvResult.grievances,
+        district: typeof req.query.district === 'string' ? req.query.district : 'All Districts',
+        department:
+          typeof req.query.department === 'string' ? req.query.department : 'All Departments',
+        horizonDays,
+      });
+
+      const esc = (v: unknown) => {
+        const s = String(v ?? '');
+        const safe = /^[=+\-@]/.test(s) ? `'${s}` : s;
+        return `"${safe.replace(/"/g, '""')}"`;
+      };
+
+      const lines: string[] = [
+        ['Section', 'Origin/Period', 'Target/District', 'Actual', 'Forecast', 'AbsError', 'PctError%', 'Within95%PI', 'DirectionCorrect']
+          .map(esc)
+          .join(','),
+        ...payload.backtestFolds.map((f) =>
+          [
+            'BACKTEST_FOLD',
+            f.originPeriod,
+            f.targetPeriod,
+            f.actualValue,
+            f.predictedValue,
+            f.absError,
+            f.pctError,
+            f.within95Interval ? 'YES' : 'NO',
+            f.directionCorrect ? 'YES' : 'NO',
+          ]
+            .map(esc)
+            .join(',')
+        ),
+        ...payload.series.map((s) =>
+          [
+            s.kind.toUpperCase(),
+            s.period,
+            payload.appliedFilters.district,
+            s.actualVolume ?? '',
+            s.forecastVolume ?? '',
+            '',
+            '',
+            s.lower95 !== null && s.upper95 !== null ? `${s.lower95}-${s.upper95}` : '',
+            s.isAnomaly ? `ANOMALY_Z_${s.zScore}` : 'NORMAL',
+          ]
+            .map(esc)
+            .join(',')
+        ),
+      ];
+
+      res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+      res.setHeader(
+        'Content-Disposition',
+        'attachment; filename="jansetu_mp_prediction_backtest_report.csv"'
+      );
+      res.send(lines.join('\n'));
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : 'Backtest report failed.' });
+    }
   });
 
   // Auth / Me & Session endpoints
@@ -279,7 +460,7 @@ export function createV1Router() {
   router.get('/analytics/overview', async (_req, res) => {
     try {
       const state = await loadPilotStateFromDb();
-      res.json({ metrics: state.metrics, isDemoData: true });
+      res.json({ metrics: state.metrics, isDemoData: state.dataMode !== 'real' });
     } catch (err) {
       res.status(500).json({ error: err instanceof Error ? err.message : 'Overview error.' });
     }
@@ -311,12 +492,66 @@ export function createV1Router() {
     });
   }
 
-  // Data Ingestion Batches (CSV / JSON with validation, duplicate detection, quarantine & PII redaction)
+  // Data Ingestion Batches (CSV / JSON / Excel with comprehensive Data Quality Lab & PII redaction)
   router.get('/ingestion/batches', async (_req, res) => {
     try {
       res.json({ batches: await listIngestionBatchesFromDb() });
     } catch (err) {
       res.status(500).json({ error: err instanceof Error ? err.message : 'Failed to list batches.' });
+    }
+  });
+
+  router.get('/ingestion/batches/:id/report', async (req, res) => {
+    try {
+      const batch = await getIngestionBatchByIdFromDb(String(req.params.id));
+      if (!batch) {
+        res.status(404).json({ error: 'Ingestion batch not found.' });
+        return;
+      }
+      const esc = (v: unknown) => {
+        const s = String(v ?? '');
+        const safe = /^[=+\-@]/.test(s) ? `'${s}` : s;
+        return `"${safe.replace(/"/g, '""')}"`;
+      };
+      const b = batch.checkBreakdown ?? {
+        missingValues: 0,
+        duplicateRecords: batch.duplicateRows,
+        invalidDates: 0,
+        inconsistentDistricts: 0,
+        inconsistentDepartments: 0,
+        incorrectCategories: 0,
+        suspiciousEntries: 0,
+      };
+      const lines = [
+        ['ReportSection', 'MetricOrRow', 'Field', 'ValueOrMessage'].map(esc).join(','),
+        ['SUMMARY', 'Batch ID', 'id', batch.id].map(esc).join(','),
+        ['SUMMARY', 'File Name', 'fileName', batch.fileName].map(esc).join(','),
+        ['SUMMARY', 'Source Name', 'sourceName', batch.sourceName ?? 'Authorized Upload'].map(esc).join(','),
+        ['SUMMARY', 'Data Period', 'dataPeriod', batch.dataPeriod ?? 'Unspecified'].map(esc).join(','),
+        ['SUMMARY', 'Data Quality Score %', 'qualityScorePct', batch.qualityScorePct ?? 100].map(esc).join(','),
+        ['SUMMARY', 'Total Rows', 'totalRows', batch.totalRows].map(esc).join(','),
+        ['SUMMARY', 'Valid Rows', 'validRows', batch.validRows].map(esc).join(','),
+        ['SUMMARY', 'Quarantined Rows', 'quarantinedRows', batch.quarantinedRows].map(esc).join(','),
+        ['SUMMARY', 'Duplicate Records', 'duplicateRecords', b.duplicateRecords].map(esc).join(','),
+        ['SUMMARY', 'Missing Values', 'missingValues', b.missingValues].map(esc).join(','),
+        ['SUMMARY', 'Invalid Dates', 'invalidDates', b.invalidDates].map(esc).join(','),
+        ['SUMMARY', 'Inconsistent Districts', 'inconsistentDistricts', b.inconsistentDistricts].map(esc).join(','),
+        ['SUMMARY', 'Inconsistent Departments', 'inconsistentDepartments', b.inconsistentDepartments].map(esc).join(','),
+        ['SUMMARY', 'Incorrect Categories', 'incorrectCategories', b.incorrectCategories].map(esc).join(','),
+        ['SUMMARY', 'Suspicious Entries', 'suspiciousEntries', b.suspiciousEntries].map(esc).join(','),
+        ['SUMMARY', 'PII Redactions Applied', 'piiRedactedCount', batch.piiRedactedCount].map(esc).join(','),
+        ...batch.validationErrors.map((e) =>
+          ['VALIDATION_ISSUE', `Row ${e.row}`, e.field, e.message].map(esc).join(',')
+        ),
+      ];
+      res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+      res.setHeader(
+        'Content-Disposition',
+        `attachment; filename="jansetu_data_quality_${batch.id}.csv"`
+      );
+      res.send(lines.join('\n'));
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : 'Report export failed.' });
     }
   });
 
@@ -327,121 +562,73 @@ export function createV1Router() {
     rateLimit(25),
     async (req: AuthRequest, res) => {
       try {
-        const { fileName, format, rawContent, actorRole } = req.body ?? {};
+        const { fileName, format, rawContent, dataMode, sourceName, dataPeriod, actorRole } =
+          req.body ?? {};
         if (typeof fileName !== 'string' || !fileName.trim()) {
           res.status(400).json({ error: 'Valid file name is required.' });
           return;
         }
-        if (format !== 'csv' && format !== 'json') {
-          res.status(400).json({ error: 'Only CSV and JSON formats are permitted.' });
+        if (format !== 'csv' && format !== 'json' && format !== 'xlsx' && format !== 'xls') {
+          res.status(400).json({ error: 'Only CSV, JSON, and Excel (.xlsx/.xls) formats are permitted.' });
           return;
         }
         if (typeof rawContent !== 'string' || rawContent.trim().length < 5) {
           res.status(400).json({ error: 'File content is empty.' });
           return;
         }
-        if (Buffer.byteLength(rawContent, 'utf8') > 4 * 1024 * 1024) {
-          res.status(413).json({ error: 'Uploaded dataset exceeds 4 MB limit.' });
+        if (Buffer.byteLength(rawContent, 'utf8') > 6 * 1024 * 1024) {
+          res.status(413).json({ error: 'Uploaded dataset exceeds 6 MB limit.' });
           return;
         }
 
-        let records: Array<Record<string, unknown>> = [];
-        if (format === 'json') {
-          const parsed = JSON.parse(rawContent);
-          if (!Array.isArray(parsed)) {
-            res.status(400).json({ error: 'JSON dataset must be an array of grievance objects.' });
-            return;
-          }
-          records = parsed.slice(0, 500);
-        } else {
-          const lines = rawContent.split(/\r?\n/).filter((l) => l.trim().length > 0);
-          if (lines.length < 2) {
-            res.status(400).json({ error: 'CSV must include header row and at least one record.' });
-            return;
-          }
-          const headers = parseCsvLine(lines[0]).map((h) => h.toLowerCase());
-          for (let i = 1; i < Math.min(lines.length, 501); i++) {
-            const cols = parseCsvLine(lines[i]);
-            const rowObj: Record<string, string> = {};
-            headers.forEach((h, idx) => {
-              rowObj[h] = cols[idx] ?? '';
-            });
-            records.push(rowObj);
-          }
-        }
-
-        const seenTickets = new Set<string>();
-        const validationErrors: Array<{ row: number; field: string; message: string }> = [];
-        const previewRows: Array<{
-          ticketId: string;
-          district: string;
-          department: string;
-          filedAt: string;
-          redactedSummary: string;
-        }> = [];
-        let validRows = 0;
-        let quarantinedRows = 0;
-        let duplicateRows = 0;
-        let piiRedactedCount = 0;
-
-        records.forEach((rec, index) => {
-          const rowNum = index + 1;
-          const ticketId = String(rec.ticketid ?? rec.ticketId ?? rec.id ?? '').trim();
-          const district = String(rec.district ?? '').trim();
-          const department = String(rec.department ?? 'General Administration').trim();
-          const filedAt = String(rec.filedat ?? rec.filedAt ?? rec.date ?? '').trim();
-          const text = String(rec.text ?? rec.description ?? rec.grievance ?? '').trim();
-
-          if (!ticketId || !district || text.length < 5) {
-            quarantinedRows += 1;
-            validationErrors.push({
-              row: rowNum,
-              field: !ticketId ? 'ticketId' : !district ? 'district' : 'text',
-              message: 'Missing required ticketId, district, or valid grievance text.',
-            });
-            return;
-          }
-          if (filedAt && !/^\d{4}-\d{2}-\d{2}/.test(filedAt)) {
-            quarantinedRows += 1;
-            validationErrors.push({
-              row: rowNum,
-              field: 'filedAt',
-              message: `Date "${filedAt}" is not ISO YYYY-MM-DD format.`,
-            });
-            return;
-          }
-          if (seenTickets.has(ticketId)) {
-            duplicateRows += 1;
-            return;
-          }
-          seenTickets.add(ticketId);
-          validRows += 1;
-          const redacted = redactPii(text);
-          piiRedactedCount += redacted.redactionsApplied.length;
-          if (previewRows.length < 6) {
-            previewRows.push({
-              ticketId,
-              district,
-              department,
-              filedAt: filedAt || new Date().toISOString().slice(0, 10),
-              redactedSummary: redacted.redactedText.slice(0, 160),
-            });
-          }
+        const safeDataMode: DataEnvironmentMode = dataMode === 'real' ? 'real' : 'demo';
+        const validation = parseAndValidateDataset({
+          format,
+          rawContent,
+          dataMode: safeDataMode,
         });
+
+        const batchId = `batch-${Date.now().toString().slice(-8)}`;
+        const safeSource =
+          typeof sourceName === 'string' && sourceName.trim()
+            ? sourceName.trim().slice(0, 120)
+            : 'Authorized Departmental Upload';
+        const safePeriod =
+          typeof dataPeriod === 'string' && dataPeriod.trim()
+            ? dataPeriod.trim().slice(0, 60)
+            : new Date().toISOString().slice(0, 10);
+
+        registerRealDatasetGrievances(
+          {
+            batchId,
+            fileName: fileName.trim().slice(0, 120),
+            sourceName: safeSource,
+            uploadDate: new Date().toISOString().slice(0, 10),
+            dataPeriod: safePeriod,
+            validRows: validation.validRows,
+            qualityScorePct: validation.qualityScorePct,
+          },
+          validation.parsedGrievances
+        );
 
         const batches = await createIngestionBatchInDb(
           {
-            id: `batch-${Date.now().toString().slice(-8)}`,
+            id: batchId,
             fileName: fileName.trim().slice(0, 120),
             format,
-            totalRows: records.length,
-            validRows,
-            quarantinedRows,
-            duplicateRows,
-            piiRedactedCount,
+            dataMode: safeDataMode,
+            sourceName: safeSource,
+            dataPeriod: safePeriod,
+            qualityScorePct: validation.qualityScorePct,
+            checkBreakdown: validation.checkBreakdown,
+            totalRows: validation.totalRows,
+            validRows: validation.validRows,
+            quarantinedRows: validation.quarantinedRows,
+            duplicateRows: validation.duplicateRows,
+            piiRedactedCount: validation.piiRedactedCount,
             status: 'pending_approval',
-            previewRows,
-            validationErrors: validationErrors.slice(0, 20),
+            previewRows: validation.previewRows,
+            validationErrors: validation.validationErrors,
             uploadedBy:
               typeof actorRole === 'string' && actorRole
                 ? actorRole
@@ -450,7 +637,7 @@ export function createV1Router() {
           },
           req.user?.uid
         );
-        res.status(201).json({ batches });
+        res.status(201).json({ batches, environment: getEnvironmentState() });
       } catch (err) {
         res.status(400).json({ error: err instanceof Error ? err.message : 'Batch upload failed.' });
       }
@@ -538,13 +725,92 @@ export function createV1Router() {
   });
 
   router.post(
+    '/interventions',
+    requireAuth,
+    requirePermission('assign_interventions'),
+    rateLimit(25),
+    async (req: AuthRequest, res) => {
+      try {
+        const {
+          clusterId,
+          alertId,
+          department,
+          district,
+          responsibleOfficer,
+          priority,
+          title,
+          proposedAction,
+          verificationRequirements,
+          dueDate,
+          expectedOutcome,
+          baselineRepeatPct,
+          actorRole,
+        } = req.body ?? {};
+
+        if (!title || !department || !district || !proposedAction) {
+          res.status(400).json({
+            error: 'Title, department, district, and proposed preventive action are required.',
+          });
+          return;
+        }
+
+        const safePriority: PriorityLevel =
+          priority === 'critical' || priority === 'medium' || priority === 'low'
+            ? priority
+            : 'high';
+
+        const interventions = await createInterventionInDb({
+          clusterId: typeof clusterId === 'string' ? clusterId : 'rc-eng-03',
+          alertId: typeof alertId === 'string' ? alertId : 'alrt-01',
+          department: String(department),
+          district: String(district),
+          responsibleOfficer:
+            typeof responsibleOfficer === 'string' && responsibleOfficer.trim()
+              ? responsibleOfficer.trim()
+              : `Nodal Officer (${String(department)})`,
+          priority: safePriority,
+          title: String(title),
+          proposedAction: String(proposedAction),
+          verificationRequirements:
+            typeof verificationRequirements === 'string'
+              ? verificationRequirements
+              : 'Field inspection log & 14-day repeat rate comparison',
+          dueDate: typeof dueDate === 'string' && dueDate ? dueDate : '2026-12-20',
+          expectedOutcome:
+            typeof expectedOutcome === 'string' && expectedOutcome
+              ? expectedOutcome
+              : 'Targeted reduction in recurring citizen grievances.',
+          baselineRepeatPct:
+            typeof baselineRepeatPct === 'number' && Number.isFinite(baselineRepeatPct)
+              ? baselineRepeatPct
+              : undefined,
+          actorRole: typeof actorRole === 'string' && actorRole ? actorRole : req.user?.email || 'Officer',
+          actorUid: req.user?.uid,
+        });
+        res.status(201).json({ interventions });
+      } catch (err) {
+        res.status(500).json({ error: err instanceof Error ? err.message : 'Intervention creation failed.' });
+      }
+    }
+  );
+
+  router.post(
     '/interventions/:id/transition',
     requireAuth,
     requirePermission('assign_interventions'),
     rateLimit(30),
     async (req: AuthRequest, res) => {
       try {
-        const { approvalStatus, milestones, actualOutcome, actorRole } = req.body ?? {};
+        const {
+          approvalStatus,
+          milestones,
+          actualOutcome,
+          progressNote,
+          supportingDocument,
+          supervisorReviewedBy,
+          postRepeatPct,
+          actorRole,
+        } = req.body ?? {};
         const validApprovalStatuses: InterventionLifecycleStatus[] = [
           'proposed',
           'pending_approval',
@@ -583,6 +849,22 @@ export function createV1Router() {
             ? (milestones as InterventionMilestone[])
             : undefined,
           actualOutcome: typeof actualOutcome === 'string' ? actualOutcome.trim() : undefined,
+          progressNote: typeof progressNote === 'string' ? progressNote.trim() : undefined,
+          supportingDocument:
+            supportingDocument && typeof supportingDocument === 'object'
+              ? {
+                  title: String((supportingDocument as Record<string, unknown>).title ?? ''),
+                  docType: String((supportingDocument as Record<string, unknown>).docType ?? 'Verification Evidence'),
+                  uploadedBy: String((supportingDocument as Record<string, unknown>).uploadedBy ?? 'Officer'),
+                  referenceNote: String((supportingDocument as Record<string, unknown>).referenceNote ?? ''),
+                }
+              : undefined,
+          supervisorReviewedBy:
+            typeof supervisorReviewedBy === 'string' ? supervisorReviewedBy.trim() : undefined,
+          postRepeatPct:
+            typeof postRepeatPct === 'number' && Number.isFinite(postRepeatPct)
+              ? postRepeatPct
+              : undefined,
           actorRole: typeof actorRole === 'string' && actorRole ? actorRole : req.user?.email || 'Officer',
           actorUid: req.user?.uid,
         });

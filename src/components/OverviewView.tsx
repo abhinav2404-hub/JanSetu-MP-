@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import {
   Activity,
+  AlertTriangle,
   ArrowRight,
   ArrowUpRight,
   BellRing,
@@ -10,7 +11,6 @@ import {
   ClipboardCheck,
   FileText,
   Globe,
-  Layers,
   Loader2,
   MapPin,
   Newspaper,
@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import type {
   AuditEntry,
+  DataEnvironmentMode,
   DepartmentQualitySignal,
   GovernanceAlertRecord,
   PilotDistrict,
@@ -29,9 +30,7 @@ import type {
   RootCauseCluster,
   ViewId,
 } from '../types/grievance';
-import { motion } from 'framer-motion';
 import { DepartmentDonutSvg } from './AnalyticsCharts';
-import { AiCircuitVisual } from './CivicBrandArt';
 import { useLanguage } from './LanguageProvider';
 
 interface OverviewViewProps {
@@ -42,15 +41,17 @@ interface OverviewViewProps {
   alerts: GovernanceAlertRecord[];
   interventions: PreventiveInterventionRecord[];
   auditLog: AuditEntry[];
+  dataMode?: DataEnvironmentMode;
+  activeDatasetLabel?: string;
   onNavigateView: (view: ViewId) => void;
   onInspectCluster: (clusterId: string) => void;
 }
 
 const DEMO_CIVIC_UPDATES = [
   {
-    title: 'MP Government launches new citizen service portal',
+    title: 'MP Government launches unified citizen preventive portal',
     summary:
-      'Lok Seva Kendra centers streamline citizen grievance intake, multilingual tracking, and human-in-the-loop escalation across all 52 districts.',
+      'Lok Seva Kendra centers streamline citizen grievance intake, multilingual tracking, and human-in-the-loop escalation across 52 districts.',
     date: '28 Nov 2026',
     tag: 'Citizen Portal',
     image: '/images/news_portal.png',
@@ -58,9 +59,9 @@ const DEMO_CIVIC_UPDATES = [
     problemContext: 'Queue congestion & service verification',
   },
   {
-    title: 'Infrastructure projects across Madhya Pradesh',
+    title: 'Pre-monsoon infrastructure & drainage works audited',
     summary:
-      'Major road corridor enhancements, drainage clearing, and rural PWD civil works audited to prevent seasonal repeat waterlogging complaints.',
+      'Major road corridor enhancements, drainage clearing, and rural PHE civil works verified to prevent seasonal repeat waterlogging complaints.',
     date: '26 Nov 2026',
     tag: 'Civil Infrastructure',
     image: '/images/news_infra.png',
@@ -68,13 +69,13 @@ const DEMO_CIVIC_UPDATES = [
     problemContext: 'Sub-surface drainage & road potholes',
   },
   {
-    title: 'Digital Governance Initiative 2.0',
+    title: 'Predictive Governance Initiative 2.0 across MP',
     summary:
-      'Real-time automated grievance pattern clustering and preventive administrative intervention workflows deployed across key departments.',
+      'Automated grievance pattern clustering, rolling backtest forecasting, and officer-approved preventive action workflows deployed.',
     date: '24 Nov 2026',
     tag: 'Digital MP',
     image: '/images/news_digital.png',
-    category: 'Tech & Governance',
+    category: 'Governance Intelligence',
     problemContext: 'Predictive root-cause detection',
   },
 ];
@@ -87,6 +88,8 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
   alerts,
   interventions,
   auditLog,
+  dataMode = 'demo',
+  activeDatasetLabel,
   onNavigateView,
   onInspectCluster,
 }) => {
@@ -98,11 +101,29 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
 
   const [translatedSummaries, setTranslatedSummaries] = useState<Record<string, string>>({});
   const [translatingId, setTranslatingId] = useState<string | null>(null);
+  const [translateError, setTranslateError] = useState<string | null>(null);
 
   const openAlertsCount = alerts.filter((a) => !a.status.startsWith('closed')).length;
   const activeInterventionsCount = interventions.filter(
     (i) => i.approvalStatus === 'in_progress' || i.approvalStatus === 'approved'
   ).length;
+  const evaluatedInterventions = interventions.filter(
+    (i) => i.approvalStatus === 'evaluated' || i.approvalStatus === 'completed'
+  );
+  const avgRepeatReduction =
+    evaluatedInterventions.length > 0
+      ? Math.round(
+          evaluatedInterventions.reduce(
+            (acc, i) => acc + Math.max(0, i.baselineRepeatPct - i.postRepeatPct),
+            0
+          ) / evaluatedInterventions.length
+        )
+      : 14;
+
+  const estimatedResolvedCount = Math.round(
+    (metrics.totalSampleTickets * metrics.actionClosureRatePct) / 100
+  );
+  const estimatedPendingCount = Math.max(0, metrics.totalSampleTickets - estimatedResolvedCount);
 
   const topDistrict = useMemo(
     () =>
@@ -121,16 +142,20 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
 
   const handleTranslateCluster = async (cluster: RootCauseCluster) => {
     setTranslatingId(cluster.id);
+    setTranslateError(null);
     try {
       const source = `${cluster.title}. ${cluster.rootCauseHypothesis}`;
       const translated = await translateDynamicText(source);
       setTranslatedSummaries((prev) => ({ ...prev, [cluster.id]: translated }));
+    } catch (err) {
+      setTranslateError(
+        err instanceof Error ? err.message : 'Unable to translate summary right now.'
+      );
     } finally {
       setTranslatingId(null);
     }
   };
 
-  // Smooth overview trend curve scaled cleanly by timeframe
   const trendPoints = useMemo(() => {
     const scale = timeframe === '14d' ? 0.55 : timeframe === '90d' ? 2.4 : 1.0;
     const base = [
@@ -151,26 +176,24 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
   }, [timeframe]);
 
   // =========================================================================
-  // CITIZEN EASY VIEW (Simple, Jargon-Free Guide for Normal People)
+  // CITIZEN EASY VIEW (Accessible Citizen Portal Separate from Officer Dashboard)
   // =========================================================================
   if (audienceMode === 'citizen') {
     return (
       <div className="space-y-8">
-        {/* Friendly Deep-Teal Citizen Welcome Banner */}
-        <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#123B40] via-[#0E2F34] to-[#081F23] p-7 text-white shadow-lg sm:p-10">
-          <div className="pointer-events-none absolute -top-20 -right-20 h-72 w-72 rounded-full border border-white/10" />
-          <div className="relative z-10 flex flex-col justify-between gap-6 lg:flex-row lg:items-center">
+        <section className="rounded-xl border border-[#173A63] bg-[#0B2545] p-7 text-white sm:p-9">
+          <div className="flex flex-col justify-between gap-6 lg:flex-row lg:items-center">
             <div className="max-w-2xl">
-              <div className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3 py-1 text-[11px] font-semibold text-teal-100 backdrop-blur-md">
-                <Globe className="h-3.5 w-3.5 text-[#E4A86E]" />
+              <div className="inline-flex items-center gap-2 font-mono text-[11px] font-bold tracking-wider text-amber-300 uppercase">
+                <Globe className="h-3.5 w-3.5" />
                 <span>
                   {language.nativeName} · {t.citizenMode}
                 </span>
               </div>
-              <h1 className="mt-4 font-display text-3xl font-extrabold tracking-tight text-white sm:text-4xl">
+              <h1 className="mt-3 font-display text-3xl font-extrabold tracking-tight text-white sm:text-4xl">
                 {t.citizenHomeTitle}
               </h1>
-              <p className="mt-3 text-sm leading-relaxed text-teal-50/90 sm:text-base">
+              <p className="mt-3 text-sm leading-relaxed text-slate-200 sm:text-base">
                 {t.citizenHomeSubtitle}
               </p>
             </div>
@@ -179,7 +202,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
               <button
                 type="button"
                 onClick={() => onNavigateView('intake')}
-                className="inline-flex items-center gap-2 rounded-xl bg-[#D9823B] px-5 py-3 text-sm font-bold text-white shadow-md transition-colors hover:bg-[#c36f2b]"
+                className="inline-flex items-center gap-2 rounded-lg bg-[#D97706] px-5 py-3 text-sm font-bold text-white transition-colors hover:bg-[#B45309]"
               >
                 <ClipboardCheck className="h-4 w-4" />
                 <span>{t.reportIssueBtn}</span>
@@ -187,7 +210,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
               <button
                 type="button"
                 onClick={() => onNavigateView('assistant')}
-                className="inline-flex items-center gap-2 rounded-xl border border-white/25 bg-white/10 px-5 py-3 text-sm font-bold text-white backdrop-blur-md transition-colors hover:bg-white/20"
+                className="inline-flex items-center gap-2 rounded-lg border border-white/25 bg-[#13315C] px-5 py-3 text-sm font-bold text-white transition-colors hover:bg-[#1A3F73]"
               >
                 <Bot className="h-4 w-4" />
                 <span>{t.speakHelpBtn}</span>
@@ -196,23 +219,22 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
           </div>
         </section>
 
-        {/* 3 Plain-Language Steps for Everyone */}
         <section className="grid grid-cols-1 gap-6 md:grid-cols-3">
           <button
             type="button"
             onClick={() => onNavigateView('intake')}
-            className="civic-card group rounded-2xl p-6 text-left hover:-translate-y-0.5"
+            className="civic-card group rounded-xl border-l-4 border-l-[#15803D] p-6 text-left hover:border-[#0B2545]"
           >
-            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-100 text-[#1B6B46] dark:bg-emerald-950/60 dark:text-emerald-300">
+            <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-emerald-50 text-[#15803D] dark:bg-emerald-950/60 dark:text-emerald-300">
               <ClipboardCheck className="h-5 w-5" />
             </div>
-            <h2 className="mt-4 font-display text-lg font-bold text-[#0F353A] dark:text-white">
+            <h2 className="mt-4 font-display text-lg font-bold text-[#0B2545] dark:text-white">
               1. {t.reportIssueBtn}
             </h2>
-            <p className="mt-2 text-sm leading-relaxed text-[#5A6E72] dark:text-slate-300">
+            <p className="mt-2 text-sm leading-relaxed text-[#475569] dark:text-slate-300">
               Write or speak about water, electricity, roads, or pension delays. Your name and phone number are automatically kept private.
             </p>
-            <div className="mt-4 inline-flex items-center gap-1.5 text-xs font-bold text-[#1B6B46] group-hover:underline dark:text-emerald-300">
+            <div className="mt-4 inline-flex items-center gap-1.5 text-xs font-bold text-[#15803D] group-hover:underline dark:text-emerald-300">
               <span>Open Simple Form</span>
               <ArrowRight className="h-3.5 w-3.5" />
             </div>
@@ -221,15 +243,15 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
           <button
             type="button"
             onClick={() => onNavigateView('assistant')}
-            className="civic-card group rounded-2xl p-6 text-left hover:-translate-y-0.5"
+            className="civic-card group rounded-xl border-l-4 border-l-[#D97706] p-6 text-left hover:border-[#0B2545]"
           >
-            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-amber-100 text-[#B45309] dark:bg-amber-950/60 dark:text-amber-300">
+            <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-amber-50 text-[#B45309] dark:bg-amber-950/60 dark:text-amber-300">
               <Bot className="h-5 w-5" />
             </div>
-            <h2 className="mt-4 font-display text-lg font-bold text-[#0F353A] dark:text-white">
+            <h2 className="mt-4 font-display text-lg font-bold text-[#0B2545] dark:text-white">
               2. {t.speakHelpBtn}
             </h2>
-            <p className="mt-2 text-sm leading-relaxed text-[#5A6E72] dark:text-slate-300">
+            <p className="mt-2 text-sm leading-relaxed text-[#475569] dark:text-slate-300">
               Chat or talk by voice in Hindi, Marathi, Tamil, Telugu, Bengali, or any of India&apos;s 22 scheduled languages.
             </p>
             <div className="mt-4 inline-flex items-center gap-1.5 text-xs font-bold text-[#B45309] group-hover:underline dark:text-amber-300">
@@ -241,73 +263,78 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
           <button
             type="button"
             onClick={() => onNavigateView('geospatial')}
-            className="civic-card group rounded-2xl p-6 text-left hover:-translate-y-0.5"
+            className="civic-card group rounded-xl border-l-4 border-l-[#0B2545] p-6 text-left hover:border-[#0B2545]"
           >
-            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-teal-100 text-[#0F353A] dark:bg-teal-950/60 dark:text-teal-300">
+            <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-slate-100 text-[#0B2545] dark:bg-slate-800 dark:text-amber-300">
               <MapPin className="h-5 w-5" />
             </div>
-            <h2 className="mt-4 font-display text-lg font-bold text-[#0F353A] dark:text-white">
+            <h2 className="mt-4 font-display text-lg font-bold text-[#0B2545] dark:text-white">
               3. {t.localMapBtn}
             </h2>
-            <p className="mt-2 text-sm leading-relaxed text-[#5A6E72] dark:text-slate-300">
+            <p className="mt-2 text-sm leading-relaxed text-[#475569] dark:text-slate-300">
               Check active district repairs, Lok Seva Kendra locations, and ongoing service improvements near your block.
             </p>
-            <div className="mt-4 inline-flex items-center gap-1.5 text-xs font-bold text-[#0F353A] group-hover:underline dark:text-teal-300">
+            <div className="mt-4 inline-flex items-center gap-1.5 text-xs font-bold text-[#0B2545] group-hover:underline dark:text-amber-300">
               <span>Explore Map</span>
               <ArrowRight className="h-3.5 w-3.5" />
             </div>
           </button>
         </section>
 
-        {/* Plain-Language Local Fixes with On-Demand Translation to User's Indian Language */}
-        <section className="civic-card rounded-2xl p-6 sm:p-7">
-          <div className="flex flex-wrap items-center justify-between gap-3">
+        <section className="civic-card rounded-xl p-6 sm:p-7">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E2DDD2] pb-4 dark:border-[#1D3250]">
             <div>
-              <h2 className="font-display text-xl font-bold text-[#0F353A] dark:text-white">
+              <h2 className="font-display text-xl font-bold text-[#0B2545] dark:text-white">
                 {t.commonIssuesBtn}
               </h2>
-              <p className="mt-1 text-xs text-[#5A6E72] dark:text-slate-400">
-                Illustrative sample issues currently tracked across pilot districts.
+              <p className="mt-1 text-xs text-[#475569] dark:text-slate-400">
+                Illustrative local fixes currently tracked across pilot districts.
                 {languageCode !== 'en' && ` Click "${t.translateBtn}" to read in ${language.nativeName}.`}
               </p>
             </div>
             <button
               type="button"
               onClick={() => setAudienceMode('officer')}
-              className="rounded-xl border border-[#DDD7C8] bg-white px-3.5 py-2 text-xs font-semibold text-[#0F353A] hover:bg-[#F7F5EE] dark:border-[#24434A] dark:bg-[#0D2126] dark:text-teal-200"
+              className="rounded-lg border border-[#CBD5E1] bg-white px-3.5 py-2 text-xs font-semibold text-[#0B2545] hover:bg-[#FAF8F3] dark:border-[#1D3250] dark:bg-[#091322] dark:text-slate-200"
             >
               Switch to {t.officerMode}
             </button>
           </div>
 
+          {translateError && (
+            <div className="mt-4 rounded-lg border border-red-300 bg-red-50 px-3.5 py-2 text-xs text-[#B91C1C]">
+              {translateError}
+            </div>
+          )}
+
           <div className="mt-5 grid grid-cols-1 gap-4 md:grid-cols-2">
             {clusters.slice(0, 4).map((cluster) => (
               <div
                 key={cluster.id}
-                className="flex flex-col justify-between rounded-2xl border border-[#E5E0D5] bg-white/80 p-5 dark:border-[#1E3B42] dark:bg-[#0A1A1E]/80"
+                className="flex flex-col justify-between rounded-xl border border-[#E2DDD2] bg-[#FAF8F3] p-5 dark:border-[#1D3250] dark:bg-[#091322]"
               >
                 <div>
-                  <div className="flex items-center justify-between gap-2 text-xs text-[#5A6E72] dark:text-slate-400">
-                    <span className="font-semibold text-[#1B6B46] dark:text-emerald-300">
+                  <div className="flex items-center justify-between gap-2 text-xs text-[#475569] dark:text-slate-400">
+                    <span className="font-semibold text-[#15803D] dark:text-emerald-300">
                       {cluster.district} · {cluster.affectedBlocks.join(', ')}
                     </span>
                     <span className="font-mono text-[11px]">{cluster.department}</span>
                   </div>
-                  <h3 className="mt-2 font-display text-base font-bold text-[#0F353A] dark:text-white">
+                  <h3 className="mt-2 font-display text-base font-bold text-[#0B2545] dark:text-white">
                     {cluster.title}
                   </h3>
-                  <p className="mt-2 text-xs leading-relaxed text-[#4A5D61] dark:text-slate-300">
+                  <p className="mt-2 text-xs leading-relaxed text-[#334155] dark:text-slate-300">
                     {translatedSummaries[cluster.id] ?? cluster.rootCauseHypothesis}
                   </p>
                 </div>
 
-                <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[#EFECE3] pt-3 dark:border-[#1E3B42]">
+                <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[#E2DDD2] pt-3 dark:border-[#1D3250]">
                   {languageCode !== 'en' ? (
                     <button
                       type="button"
                       disabled={translatingId === cluster.id}
                       onClick={() => void handleTranslateCluster(cluster)}
-                      className="inline-flex items-center gap-1.5 rounded-lg bg-[#F5EFE1] px-3 py-1.5 text-xs font-bold text-[#9A4D12] hover:bg-[#ECDCC0] disabled:opacity-60"
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-amber-100 px-3 py-1.5 text-xs font-bold text-[#B45309] hover:bg-amber-200 disabled:opacity-60"
                     >
                       {translatingId === cluster.id ? (
                         <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -319,7 +346,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                       </span>
                     </button>
                   ) : (
-                    <span className="text-[11px] font-medium text-[#5A6E72]">
+                    <span className="text-[11px] font-medium text-[#475569] dark:text-slate-400">
                       Fix plan: {cluster.intervention.title}
                     </span>
                   )}
@@ -327,7 +354,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                   <button
                     type="button"
                     onClick={() => onInspectCluster(cluster.id)}
-                    className="inline-flex items-center gap-1 text-xs font-bold text-[#1B6B46] hover:underline dark:text-emerald-300"
+                    className="inline-flex items-center gap-1 text-xs font-bold text-[#0B2545] hover:underline dark:text-amber-300"
                   >
                     <span>See Details</span>
                     <ArrowRight className="h-3.5 w-3.5" />
@@ -342,54 +369,54 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
   }
 
   // =========================================================================
-  // GOVERNMENT OFFICER GOVERNANCE INTELLIGENCE VIEW
+  // MODULE A: EXECUTIVE GOVERNANCE DASHBOARD (AUTHORIZED OFFICER PORTAL)
   // =========================================================================
   const kpiCards: Array<{
     title: string;
     value: string;
-    delta: string;
-    gradient: string;
+    subtext: string;
+    accentClass: string;
     icon: React.ComponentType<{ className?: string }>;
     targetView: ViewId;
   }> = [
     {
-      title: t.kpiRecords,
+      title: 'Total Grievances',
       value: metrics.totalSampleTickets.toLocaleString(),
-      delta: '+9.2% intake',
-      gradient: 'from-[#123E43] to-[#0B272B]',
+      subtext: `${metrics.activeCandidatePatterns} systemic clusters tracked`,
+      accentClass: 'border-l-4 border-l-[#0B2545] dark:border-l-sky-400',
       icon: FileText,
-      targetView: 'analytics',
+      targetView: 'grievances',
     },
     {
-      title: t.kpiGroups,
-      value: String(metrics.activeCandidatePatterns),
-      delta: `${metrics.totalNearDuplicatesGrouped} near-dups`,
-      gradient: 'from-[#1B6B46] to-[#114A30]',
-      icon: Layers,
-      targetView: 'clusters',
+      title: 'Pending / Reopened',
+      value: estimatedPendingCount.toLocaleString(),
+      subtext: `${metrics.repeatComplaintRatePct}% repeat rate (${metrics.reopenedComplaintRatePct}% reopened)`,
+      accentClass: 'border-l-4 border-l-[#D97706]',
+      icon: RefreshCw,
+      targetView: 'grievances',
     },
     {
-      title: t.kpiAlerts,
+      title: 'Action-Verified Resolved',
+      value: estimatedResolvedCount.toLocaleString(),
+      subtext: `${metrics.actionClosureRatePct}% closed with field verification`,
+      accentClass: 'border-l-4 border-l-[#15803D]',
+      icon: CheckCircle2,
+      targetView: 'outcomes',
+    },
+    {
+      title: 'Emerging Issue Alerts',
       value: String(openAlertsCount),
-      delta: `${alerts.filter((a) => a.potentialImpact === 'high').length} high impact`,
-      gradient: 'from-[#D9823B] to-[#9E4F12]',
+      subtext: `${alerts.filter((a) => a.potentialImpact === 'high').length} high-impact spikes`,
+      accentClass: 'border-l-4 border-l-[#B91C1C]',
       icon: BellRing,
       targetView: 'alerts',
     },
     {
-      title: t.kpiRepeat,
-      value: `${metrics.repeatComplaintRatePct}%`,
-      delta: `${metrics.repeatDeltaVsBaselinePct}% vs baseline`,
-      gradient: 'from-[#1F5C6E] to-[#113744]',
-      icon: RefreshCw,
-      targetView: 'analytics',
-    },
-    {
-      title: t.kpiInterventions,
-      value: String(activeInterventionsCount),
-      delta: `${metrics.actionClosureRatePct}% closed`,
-      gradient: 'from-[#2A7862] to-[#16493B]',
-      icon: CheckCircle2,
+      title: 'Intervention Outcomes',
+      value: `${activeInterventionsCount} active`,
+      subtext: `-${avgRepeatReduction}% avg post-action repeat reduction`,
+      accentClass: 'border-l-4 border-l-[#15803D]',
+      icon: ShieldCheck,
       targetView: 'interventions',
     },
   ];
@@ -418,29 +445,36 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
     .join(' ');
 
   return (
-    <div className="space-y-8">
-      {/* Glassmorphic Header Action Toolbar */}
-      <div className="civic-toolbar-glass flex flex-col justify-between gap-4 rounded-2xl p-5 sm:flex-row sm:items-center sm:px-6">
+    <div className="space-y-7">
+      {/* Executive Header Action Toolbar */}
+      <div className="civic-toolbar-glass flex flex-col justify-between gap-4 rounded-xl p-5 sm:flex-row sm:items-center sm:px-6">
         <div>
           <div className="flex flex-wrap items-center gap-2.5">
-            <h1 className="font-display text-2xl font-extrabold tracking-tight text-[#0F353A] dark:text-white">
-              {t.dashboardTitle}
+            <h1 className="font-display text-2xl font-extrabold tracking-tight text-[#0B2545] dark:text-white">
+              Executive Governance Dashboard
             </h1>
-            <span className="font-mono text-[10px] font-semibold tracking-wider text-[#9A4D12] uppercase dark:text-amber-300">
-              · ILLUSTRATIVE DEMO DATA — NOT LIVE GOVERNMENT DATA
+            <span
+              className={`font-mono text-[10px] font-bold tracking-wider uppercase ${
+                dataMode === 'real'
+                  ? 'text-[#15803D] dark:text-emerald-300'
+                  : 'text-[#B45309] dark:text-amber-300'
+              }`}
+            >
+              · {dataMode === 'real' ? 'REAL DATA MODE' : 'DEMO MODE — ILLUSTRATIVE SYNTHETIC DATA'}
+              {activeDatasetLabel ? ` (${activeDatasetLabel})` : ''}
             </span>
           </div>
-          <p className="mt-1 text-sm text-[#5A6E72] dark:text-slate-400">
+          <p className="mt-1 text-sm text-[#475569] dark:text-slate-400">
             {t.dashboardSubtitle}
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
           <select
             aria-label="Dashboard timeframe"
             value={timeframe}
             onChange={(e) => setTimeframe(e.target.value as '14d' | '30d' | '90d')}
-            className="rounded-xl border border-[#DDD7C8] bg-white/90 px-3.5 py-2 text-xs font-semibold text-[#0F353A] focus:border-[#D9823B] focus:outline-none dark:border-[#24434A] dark:bg-[#0D2126] dark:text-slate-200"
+            className="rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-xs font-semibold text-[#0B2545] dark:border-[#1D3250] dark:bg-[#091322] dark:text-slate-200"
           >
             <option value="14d">Last 14 Days</option>
             <option value="30d">Last 30 Days</option>
@@ -449,17 +483,26 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
 
           <button
             type="button"
-            onClick={() => onNavigateView('three3d')}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-[#0F353A]/20 bg-white/90 px-3.5 py-2 text-xs font-bold text-[#0F353A] transition-colors hover:bg-[#F5EFE1] dark:border-[#2B4E56] dark:bg-[#0D2126] dark:text-teal-200 whitespace-nowrap"
+            onClick={() => onNavigateView('predictions')}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-xs font-bold text-[#0B2545] transition-colors hover:bg-[#FAF8F3] dark:border-[#1D3250] dark:bg-[#091322] dark:text-slate-200 whitespace-nowrap"
           >
-            <Box className="h-3.5 w-3.5 text-[#1B6B46]" />
-            <span>3D Graphs</span>
+            <Activity className="h-3.5 w-3.5 text-[#D97706]" />
+            <span>Forecast Engine</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onNavigateView('three3d')}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-xs font-bold text-[#0B2545] transition-colors hover:bg-[#FAF8F3] dark:border-[#1D3250] dark:bg-[#091322] dark:text-slate-200 whitespace-nowrap"
+          >
+            <Box className="h-3.5 w-3.5 text-[#15803D]" />
+            <span>3D Analytics</span>
           </button>
 
           <button
             type="button"
             onClick={() => onNavigateView('interventions')}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-[#1B6B46] px-4 py-2 text-xs font-bold text-white shadow-sm transition-colors hover:bg-[#145338] whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-[#0B2545] px-4 py-2 text-xs font-bold text-white transition-colors hover:bg-[#13315C] dark:bg-[#15803D] whitespace-nowrap"
           >
             <Plus className="h-4 w-4" />
             <span>{t.newIntervention}</span>
@@ -467,9 +510,9 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
         </div>
       </div>
 
-      {/* 5 Subtle-Gradient Civic KPI Cards */}
-      <section aria-label="Primary Governance KPIs">
-        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-5">
+      {/* 5 Crisp White Government KPI Cards (Zero Gradients / Zero Glows) */}
+      <section aria-label="Executive Governance KPIs">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
           {kpiCards.map((kpi) => {
             const Icon = kpi.icon;
             return (
@@ -477,25 +520,23 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                 key={kpi.title}
                 type="button"
                 onClick={() => onNavigateView(kpi.targetView)}
-                className={`group relative overflow-hidden rounded-2xl bg-gradient-to-br ${kpi.gradient} p-5 text-left text-white shadow-md transition-transform duration-150 hover:-translate-y-0.5 hover:shadow-lg`}
+                className={`civic-card group ${kpi.accentClass} rounded-xl p-4 text-left hover:border-[#0B2545] dark:hover:border-amber-400`}
               >
-                <div className="pointer-events-none absolute -top-6 -right-6 h-24 w-24 rounded-full bg-white/10" />
                 <div className="flex items-center justify-between gap-2">
-                  <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-white/15 backdrop-blur-xs">
-                    <Icon className="h-5 w-5 text-white" />
+                  <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#FAF8F3] text-[#0B2545] dark:bg-[#13253F] dark:text-amber-300">
+                    <Icon className="h-4 w-4" />
                   </div>
-                  <ArrowUpRight className="h-4 w-4 text-white/70 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+                  <ArrowUpRight className="h-4 w-4 text-[#64748B] transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
                 </div>
 
-                <div className="mt-4 flex items-baseline gap-2">
-                  <span className="font-display text-3xl font-extrabold tracking-tight tabular-nums">
-                    {kpi.value}
-                  </span>
-                  <span className="text-xs font-semibold text-white/85">{kpi.title}</span>
+                <div className="mt-3 text-xs font-bold text-[#475569] dark:text-slate-300">
+                  {kpi.title}
                 </div>
-
-                <div className="mt-2 inline-flex items-center gap-1 text-[11px] font-semibold text-teal-100">
-                  <span>↑ {kpi.delta}</span>
+                <div className="mt-1 font-display text-2xl font-extrabold tracking-tight text-[#0B2545] tabular-nums dark:text-white">
+                  {kpi.value}
+                </div>
+                <div className="mt-1.5 text-[11px] font-medium text-[#475569] dark:text-slate-400">
+                  {kpi.subtext}
                 </div>
               </button>
             );
@@ -503,23 +544,22 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
         </div>
       </section>
 
-      {/* Middle Row: Grievance Trend + Department Donut */}
+      {/* Row 2: Grievance Trend + Department Overview Donut */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        {/* Grievance Trend Chart */}
-        <section className="civic-card rounded-2xl p-6 lg:col-span-7">
+        <section className="civic-card rounded-xl p-6 lg:col-span-7">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h2 className="font-display text-base font-bold text-[#0F353A] dark:text-white">
-                Grievance Trend
+              <h2 className="font-display text-base font-bold text-[#0B2545] dark:text-white">
+                Grievance Volume Trend
               </h2>
-              <p className="text-xs text-[#5A6E72] dark:text-slate-400">
-                Hover markers to inspect intake volume across selected timeframe
+              <p className="text-xs text-[#475569] dark:text-slate-400">
+                Click or hover markers to inspect period intake vs prior window
               </p>
             </div>
 
             <div className="flex items-center gap-3 text-xs">
-              <span className="inline-flex items-center gap-1.5 font-semibold text-[#0F353A] dark:text-slate-200">
-                <span className="h-2.5 w-2.5 rounded-full bg-[#1B6B46]" />
+              <span className="inline-flex items-center gap-1.5 font-semibold text-[#0B2545] dark:text-slate-200">
+                <span className="h-2.5 w-2.5 rounded-full bg-[#0B2545] dark:bg-sky-400" />
                 This Period
               </span>
               <button
@@ -527,22 +567,22 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                 onClick={() => setShowPriorPeriod((v) => !v)}
                 className={`inline-flex items-center gap-1.5 font-medium transition-opacity ${
                   showPriorPeriod
-                    ? 'text-[#5A6E72] dark:text-slate-300'
+                    ? 'text-[#475569] dark:text-slate-300'
                     : 'text-slate-400 opacity-60'
                 }`}
               >
-                <span className="h-2.5 w-2.5 rounded-full bg-[#D9823B]" />
-                Last Period
+                <span className="h-2.5 w-2.5 rounded-full bg-[#D97706]" />
+                Prior Period
               </button>
             </div>
           </div>
 
-          <div className="mt-5">
+          <div className="mt-4">
             <svg viewBox={`0 0 ${chartW} ${chartH}`} className="w-full overflow-visible">
               <defs>
                 <linearGradient id="ov-trend-fill" x1="0%" y1="0%" x2="0%" y2="100%">
-                  <stop offset="0%" stopColor="#1B6B46" stopOpacity="0.22" />
-                  <stop offset="100%" stopColor="#1B6B46" stopOpacity="0.01" />
+                  <stop offset="0%" stopColor="#0B2545" stopOpacity="0.14" />
+                  <stop offset="100%" stopColor="#0B2545" stopOpacity="0.01" />
                 </linearGradient>
               </defs>
 
@@ -557,14 +597,14 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                       y1={y}
                       y2={y}
                       stroke="currentColor"
-                      className="text-[#E5E0D5] dark:text-[#1E3B42]"
+                      className="text-[#E2DDD2] dark:text-[#1D3250]"
                       strokeDasharray="3 3"
                     />
                     <text
                       x={padX - 6}
                       y={y + 3}
                       textAnchor="end"
-                      className="fill-[#5A6E72] font-mono text-[9px] tabular-nums"
+                      className="fill-[#475569] font-mono text-[9px] tabular-nums dark:fill-slate-400"
                     >
                       {labelVal}
                     </text>
@@ -581,13 +621,13 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                 <path
                   d={priorPath}
                   fill="none"
-                  stroke="#D9823B"
+                  stroke="#D97706"
                   strokeWidth="2"
                   strokeDasharray="4 4"
                 />
               )}
 
-              <path d={currentPath} fill="none" stroke="#1B6B46" strokeWidth="2.8" />
+              <path d={currentPath} fill="none" stroke="#0B2545" className="dark:stroke-sky-400" strokeWidth="2.6" />
 
               {trendPoints.map((pt, i) => {
                 const cx = getTx(i);
@@ -603,8 +643,8 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                     <circle
                       cx={cx}
                       cy={cy}
-                      r={active ? 6.5 : 4}
-                      fill={active ? '#0F353A' : '#1B6B46'}
+                      r={active ? 6 : 3.8}
+                      fill={active ? '#D97706' : '#0B2545'}
                       stroke="#FFFFFF"
                       strokeWidth="2"
                     />
@@ -612,15 +652,17 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                       x={cx}
                       y={chartH - 5}
                       textAnchor="middle"
-                      className="fill-[#5A6E72] font-mono text-[9px]"
+                      className="fill-[#475569] font-mono text-[9px] dark:fill-slate-400"
                     >
                       {pt.label}
                     </text>
                     {active && (
-                      <g transform={`translate(${Math.min(Math.max(cx - 28, 12), chartW - 76)}, ${Math.max(cy - 34, 4)})`}>
-                        <rect width="58" height="22" rx="8" fill="#0F353A" />
+                      <g
+                        transform={`translate(${Math.min(Math.max(cx - 28, 12), chartW - 76)}, ${Math.max(cy - 34, 4)})`}
+                      >
+                        <rect width="60" height="22" rx="6" fill="#0B2545" />
                         <text
-                          x="29"
+                          x="30"
                           y="14.5"
                           textAnchor="middle"
                           className="fill-white font-mono text-[10px] font-bold tabular-nums"
@@ -636,23 +678,22 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
           </div>
         </section>
 
-        {/* Department-wise Overview Donut */}
-        <section className="civic-card rounded-2xl p-6 lg:col-span-5">
+        <section className="civic-card rounded-xl p-6 lg:col-span-5">
           <div className="flex items-center justify-between">
             <div>
-              <h2 className="font-display text-base font-bold text-[#0F353A] dark:text-white">
-                Department-wise Overview
+              <h2 className="font-display text-base font-bold text-[#0B2545] dark:text-white">
+                Department Distribution
               </h2>
-              <p className="text-xs text-[#5A6E72] dark:text-slate-400">
-                Sample distribution across MP departments
+              <p className="text-xs text-[#475569] dark:text-slate-400">
+                Share of de-identified complaints by MP department
               </p>
             </div>
             <button
               type="button"
               onClick={() => onNavigateView('analytics')}
-              className="text-xs font-semibold text-[#1B6B46] hover:underline dark:text-emerald-300"
+              className="text-xs font-bold text-[#0B2545] hover:underline dark:text-amber-300"
             >
-              Details →
+              Metrics →
             </button>
           </div>
 
@@ -668,174 +709,305 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
         </section>
       </div>
 
-      {/* Bottom Row: MP District Insights + Recent Activities + AI Insights Dark Spotlight */}
+      {/* Row 3: Official Department Performance Table + District Risk Table */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        {/* Madhya Pradesh District Insights */}
-        <section className="civic-card flex flex-col justify-between rounded-2xl p-6 lg:col-span-4">
-          <div className="flex items-center justify-between">
-            <h2 className="font-display text-base font-bold text-[#0F353A] dark:text-white">
-              District Insights
-            </h2>
-            <MapPin className="h-4 w-4 text-[#1B6B46]" />
+        <section className="civic-card rounded-xl p-6 lg:col-span-7">
+          <div className="flex items-center justify-between border-b border-[#E2DDD2] pb-3 dark:border-[#1D3250]">
+            <div>
+              <h2 className="font-display text-base font-bold text-[#0B2545] dark:text-white">
+                Department-Wise SLA &amp; Quality Performance
+              </h2>
+              <p className="text-xs text-[#475569] dark:text-slate-400">
+                Paper SLA closure vs verified 30-day repeat complaint burden
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => onNavigateView('grievances')}
+              className="text-xs font-bold text-[#0B2545] hover:underline dark:text-amber-300"
+            >
+              Inspect Records →
+            </button>
           </div>
 
-          <div className="mt-4 grid grid-cols-12 items-center gap-3">
-            <div className="col-span-7">
-              <svg viewBox="0 0 580 340" className="h-36 w-full">
-                {districts.map((d) => {
-                  const isTop = d.id === topDistrict?.id;
-                  return (
-                    <path
-                      key={d.id}
-                      d={d.svgPath}
-                      fill={isTop ? '#1B6B46' : d.repeatRatePct >= 20 ? '#3E8E68' : '#A7D3BE'}
-                      stroke="#FFFFFF"
-                      strokeWidth="2.5"
-                      className="cursor-pointer transition-opacity hover:opacity-85"
-                      onClick={() => onNavigateView('geospatial')}
-                    />
-                  );
-                })}
-              </svg>
-            </div>
-            <div className="col-span-5 space-y-1.5">
-              <div className="text-[11px] font-semibold text-[#5A6E72] uppercase dark:text-slate-400">
-                Top District
-              </div>
-              <div className="font-display text-lg font-extrabold text-[#0F353A] dark:text-white">
-                {topDistrict?.name}
-              </div>
-              <div className="font-mono text-xs text-[#5A6E72] tabular-nums dark:text-slate-300">
-                {topDistrict?.totalSampleGrievances} sample records
-              </div>
-              <div className="text-xs font-bold text-[#1B6B46] dark:text-emerald-300">
-                {topDistrict?.repeatRatePct}% repeat rate
-              </div>
-            </div>
+          <div className="mt-4 overflow-x-auto">
+            <table className="w-full border-collapse text-left text-xs">
+              <thead>
+                <tr className="border-b border-[#E2DDD2] bg-[#FAF8F3] font-bold text-[#0B2545] dark:border-[#1D3250] dark:bg-[#091322] dark:text-slate-200">
+                  <th className="px-3 py-2.5">Department</th>
+                  <th className="px-3 py-2.5 text-right">Volume</th>
+                  <th className="px-3 py-2.5 text-right">Paper SLA %</th>
+                  <th className="px-3 py-2.5 text-right">30d Reopen %</th>
+                  <th className="px-3 py-2.5 text-right">Root Causes</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#E2DDD2] dark:divide-[#1D3250]">
+                {departmentSignals.map((dept) => (
+                  <tr
+                    key={dept.department}
+                    className="hover:bg-[#FAF8F3] dark:hover:bg-white/5"
+                  >
+                    <td className="px-3 py-2.5 font-semibold text-[#0F172A] dark:text-slate-100">
+                      {dept.department}
+                    </td>
+                    <td className="px-3 py-2.5 text-right font-mono tabular-nums">
+                      {dept.sampleTickets.toLocaleString()}
+                    </td>
+                    <td className="px-3 py-2.5 text-right font-mono tabular-nums text-[#475569] dark:text-slate-300">
+                      {dept.paperClosureRatePct}%
+                    </td>
+                    <td
+                      className={`px-3 py-2.5 text-right font-mono font-bold tabular-nums ${
+                        dept.thirtyDayReopenRatePct >= 22
+                          ? 'text-[#B91C1C] dark:text-rose-400'
+                          : 'text-[#B45309] dark:text-amber-300'
+                      }`}
+                    >
+                      {dept.thirtyDayReopenRatePct}%
+                    </td>
+                    <td className="px-3 py-2.5 text-right font-mono tabular-nums text-[#15803D] dark:text-emerald-300">
+                      {dept.acceptedRootCauses}/{dept.totalRootCauses} verified
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
+        </section>
 
-          <div className="mt-4 flex items-center justify-between border-t border-[#E5E0D5] pt-3.5 dark:border-[#1E3B42]">
-            <div className="flex items-center gap-2 text-[11px] text-[#5A6E72]">
-              <span>Low</span>
-              <span className="h-2 w-16 rounded-full bg-gradient-to-r from-[#A7D3BE] to-[#1B6B46]" />
-              <span>High</span>
+        {/* District-Level Risk Indicators */}
+        <section className="civic-card rounded-xl p-6 lg:col-span-5">
+          <div className="flex items-center justify-between border-b border-[#E2DDD2] pb-3 dark:border-[#1D3250]">
+            <div>
+              <h2 className="font-display text-base font-bold text-[#0B2545] dark:text-white">
+                District-Level Risk Indicators
+              </h2>
+              <p className="text-xs text-[#475569] dark:text-slate-400">
+                Repeat burden &amp; action closure across MP pilot corridor
+              </p>
             </div>
             <button
               type="button"
               onClick={() => onNavigateView('geospatial')}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-[#EFECE3] px-3 py-1.5 text-xs font-bold text-[#0F353A] hover:bg-[#E4DFD2] dark:bg-white/10 dark:text-white"
+              className="text-xs font-bold text-[#0B2545] hover:underline dark:text-amber-300"
             >
-              <span>View Map</span>
-              <ArrowRight className="h-3.5 w-3.5" />
+              Open Map →
             </button>
+          </div>
+
+          <div className="mt-4 overflow-x-auto">
+            <table className="w-full border-collapse text-left text-xs">
+              <thead>
+                <tr className="border-b border-[#E2DDD2] bg-[#FAF8F3] font-bold text-[#0B2545] dark:border-[#1D3250] dark:bg-[#091322] dark:text-slate-200">
+                  <th className="px-2.5 py-2">District</th>
+                  <th className="px-2.5 py-2 text-right">Repeat %</th>
+                  <th className="px-2.5 py-2 text-right">Closure %</th>
+                  <th className="px-2.5 py-2 text-right">Risk</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#E2DDD2] dark:divide-[#1D3250]">
+                {districts.map((d) => {
+                  const isHighRisk = d.repeatRatePct >= 20 || d.actionClosureRatePct < 68;
+                  const isModerate = !isHighRisk && d.repeatRatePct >= 17;
+                  return (
+                    <tr key={d.id} className="hover:bg-[#FAF8F3] dark:hover:bg-white/5">
+                      <td className="px-2.5 py-2 font-semibold text-[#0B2545] dark:text-white">
+                        {d.name}{' '}
+                        <span className="font-normal text-[#64748B]">({d.hindiName})</span>
+                      </td>
+                      <td className="px-2.5 py-2 text-right font-mono font-semibold tabular-nums">
+                        {d.repeatRatePct}%
+                      </td>
+                      <td className="px-2.5 py-2 text-right font-mono text-[#15803D] tabular-nums dark:text-emerald-300">
+                        {d.actionClosureRatePct}%
+                      </td>
+                      <td className="px-2.5 py-2 text-right font-mono text-[11px] font-bold uppercase">
+                        <span
+                          className={
+                            isHighRisk
+                              ? 'text-[#B91C1C] dark:text-rose-400'
+                              : isModerate
+                                ? 'text-[#B45309] dark:text-amber-300'
+                                : 'text-[#15803D] dark:text-emerald-300'
+                          }
+                        >
+                          {isHighRisk ? 'High' : isModerate ? 'Watch' : 'Stable'}
+                        </span>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
           </div>
         </section>
+      </div>
 
-        {/* Recent Activities Feed */}
-        <section className="civic-card flex flex-col justify-between rounded-2xl p-6 lg:col-span-4">
-          <div className="flex items-center justify-between">
-            <h2 className="font-display text-base font-bold text-[#0F353A] dark:text-white">
-              Recent Activities
-            </h2>
-            <button
-              type="button"
-              onClick={() => onNavigateView('governance')}
-              className="inline-flex items-center gap-1 text-xs font-bold text-[#1B6B46] hover:underline dark:text-emerald-300"
-            >
-              <span>View All</span>
-              <ArrowRight className="h-3.5 w-3.5" />
-            </button>
-          </div>
+      {/* Row 4: Emerging Issue Alerts + Intervention Success + Navy AI Root-Cause Spotlight */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+        {/* Emerging Issue Alerts */}
+        <section className="civic-card flex flex-col justify-between rounded-xl p-6 lg:col-span-4">
+          <div>
+            <div className="flex items-center justify-between border-b border-[#E2DDD2] pb-3 dark:border-[#1D3250]">
+              <h2 className="font-display text-base font-bold text-[#0B2545] dark:text-white">
+                Emerging Issue Alerts
+              </h2>
+              <AlertTriangle className="h-4 w-4 text-[#D97706]" />
+            </div>
 
-          <div className="mt-4 space-y-3">
-            {auditLog.slice(0, 3).map((entry, idx) => (
-              <div
-                key={entry.id}
-                className="flex items-start gap-3 rounded-xl border border-[#E5E0D5]/80 bg-white/75 p-3 text-xs dark:border-[#1E3B42] dark:bg-[#0A181B]/70"
-              >
-                <span
-                  className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${
-                    idx === 0
-                      ? 'bg-[#1B6B46]'
-                      : idx === 1
-                        ? 'bg-[#D9823B]'
-                        : 'bg-[#0F353A]'
-                  }`}
-                />
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="truncate font-semibold text-[#0F353A] dark:text-slate-100">
-                      {entry.eventType.replaceAll('_', ' ')}
+            <div className="mt-4 space-y-2.5">
+              {alerts.slice(0, 3).map((al) => (
+                <div
+                  key={al.id}
+                  className="rounded-lg border border-[#E2DDD2] bg-[#FAF8F3] p-3 text-xs dark:border-[#1D3250] dark:bg-[#091322]"
+                >
+                  <div className="flex items-center justify-between font-mono text-[10px]">
+                    <span className="font-bold text-[#0B2545] dark:text-amber-300">
+                      {al.alertCode} · {al.district}
                     </span>
-                    <span className="shrink-0 font-mono text-[10px] text-[#5A6E72]">
-                      {entry.targetId}
+                    <span
+                      className={`font-bold uppercase ${
+                        al.potentialImpact === 'high' ? 'text-[#B91C1C]' : 'text-[#B45309]'
+                      }`}
+                    >
+                      {al.potentialImpact}
                     </span>
                   </div>
-                  <p className="mt-0.5 line-clamp-2 text-[11px] text-[#5A6E72] dark:text-slate-400">
+                  <div className="mt-1 font-semibold text-[#0F172A] dark:text-slate-100">
+                    {al.title}
+                  </div>
+                  <div className="mt-1 text-[11px] text-[#475569] dark:text-slate-400">
+                    {al.affectedVolume} complaints · Confidence {Math.round(al.confidenceScore * 100)}%
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => onNavigateView('alerts')}
+            className="mt-4 inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-[#CBD5E1] bg-white py-2 text-xs font-bold text-[#0B2545] hover:bg-[#FAF8F3] dark:border-[#1D3250] dark:bg-[#091322] dark:text-slate-200"
+          >
+            <span>Review All {openAlertsCount} Alerts</span>
+            <ArrowRight className="h-3.5 w-3.5" />
+          </button>
+        </section>
+
+        {/* Intervention Outcomes & Recent Audit Trail */}
+        <section className="civic-card flex flex-col justify-between rounded-xl p-6 lg:col-span-4">
+          <div>
+            <div className="flex items-center justify-between border-b border-[#E2DDD2] pb-3 dark:border-[#1D3250]">
+              <h2 className="font-display text-base font-bold text-[#0B2545] dark:text-white">
+                Intervention Outcomes &amp; Audit
+              </h2>
+              <button
+                type="button"
+                onClick={() => onNavigateView('outcomes')}
+                className="text-xs font-bold text-[#15803D] hover:underline dark:text-emerald-300"
+              >
+                Outcomes →
+              </button>
+            </div>
+
+            <div className="mt-4 space-y-2.5">
+              {interventions.slice(0, 2).map((intv) => (
+                <div
+                  key={intv.id}
+                  className="rounded-lg border border-[#E2DDD2] bg-[#FAF8F3] p-3 text-xs dark:border-[#1D3250] dark:bg-[#091322]"
+                >
+                  <div className="flex items-center justify-between font-mono text-[10px]">
+                    <span className="font-bold text-[#0B2545] dark:text-white">
+                      {intv.interventionCode} · {intv.district}
+                    </span>
+                    <span className="font-bold text-[#15803D] uppercase dark:text-emerald-300">
+                      {intv.approvalStatus.replace('_', ' ')}
+                    </span>
+                  </div>
+                  <div className="mt-1 font-semibold text-[#0F172A] dark:text-slate-100">
+                    {intv.title}
+                  </div>
+                  <div className="mt-1 font-mono text-[11px] text-[#475569] tabular-nums dark:text-slate-400">
+                    Repeat: {intv.baselineRepeatPct}% → {intv.postRepeatPct}% · Days:{' '}
+                    {intv.baselineResolutionDays}d → {intv.postResolutionDays}d
+                  </div>
+                </div>
+              ))}
+
+              {auditLog.slice(0, 1).map((entry) => (
+                <div
+                  key={entry.id}
+                  className="rounded-lg border border-[#E2DDD2] bg-white p-2.5 text-[11px] dark:border-[#1D3250] dark:bg-[#0F1D32]"
+                >
+                  <div className="font-mono font-bold text-[#0B2545] dark:text-amber-300">
+                    Latest Audit: {entry.eventType} ({entry.targetId})
+                  </div>
+                  <p className="mt-0.5 line-clamp-1 text-[#475569] dark:text-slate-400">
                     {entry.summary}
                   </p>
                 </div>
-              </div>
-            ))}
+              ))}
+            </div>
           </div>
 
           <button
             type="button"
             onClick={() => onNavigateView('intake')}
-            className="mt-4 flex w-full items-center justify-center gap-1.5 rounded-xl border border-[#DDD7C8] bg-white py-2.5 text-xs font-semibold text-[#0F353A] hover:bg-[#F7F5EE] dark:border-[#24434A] dark:bg-[#0D2126] dark:text-slate-200"
+            className="mt-4 flex w-full items-center justify-center gap-1.5 rounded-lg border border-[#CBD5E1] bg-white py-2 text-xs font-bold text-[#0B2545] hover:bg-[#FAF8F3] dark:border-[#1D3250] dark:bg-[#091322] dark:text-slate-200"
           >
-            <Activity className="h-3.5 w-3.5 text-[#1B6B46]" />
-            <span>Submit / Analyze Grievance</span>
+            <Activity className="h-3.5 w-3.5 text-[#15803D]" />
+            <span>Open Data Quality Lab / Intake</span>
           </button>
         </section>
 
-        {/* Dark Deep-Teal AI Insights Card */}
-        <section className="relative flex flex-col justify-between overflow-hidden rounded-2xl bg-gradient-to-br from-[#123B40] via-[#0D2E32] to-[#081F23] p-6 text-white shadow-md lg:col-span-4">
-          <div className="pointer-events-none absolute -right-10 -bottom-6 h-44 w-44 opacity-50">
-            <AiCircuitVisual />
-          </div>
-
-          <div className="relative z-10">
-            <div className="inline-flex items-center gap-2 text-xs font-bold text-teal-200">
-              <Sparkles className="h-4 w-4 text-[#E4A86E]" />
-              <span>AI Root-Cause Spotlight</span>
+        {/* Authoritative Navy AI Root-Cause Spotlight */}
+        <section className="flex flex-col justify-between rounded-xl border border-[#173A63] bg-[#0B2545] p-6 text-white lg:col-span-4">
+          <div>
+            <div className="flex items-center justify-between text-xs font-bold text-amber-300">
+              <span className="inline-flex items-center gap-1.5">
+                <Sparkles className="h-4 w-4" />
+                <span>AI Root-Cause Spotlight</span>
+              </span>
+              <span className="font-mono text-[11px]">
+                Top District: {topDistrict?.name}
+              </span>
             </div>
 
             <h3 className="mt-3 font-display text-lg font-bold leading-snug text-white">
               {topCluster?.title}
             </h3>
 
-            <p className="mt-2 text-xs leading-relaxed text-teal-100/85">
-              {topCluster?.rootCauseHypothesis.slice(0, 145)}...
+            <p className="mt-2 text-xs leading-relaxed text-slate-200">
+              {topCluster?.rootCauseHypothesis.slice(0, 175)}...
             </p>
           </div>
 
-          <div className="relative z-10 mt-6 flex items-center justify-between gap-2">
-            <span className="font-mono text-[11px] text-[#E4A86E] tabular-nums">
-              {topCluster?.repeatRatePct}% repeat signal
-            </span>
+          <div className="mt-5 border-t border-white/15 pt-4 flex items-center justify-between gap-2">
+            <div className="font-mono text-[11px] text-amber-300 tabular-nums">
+              {topCluster?.repeatRatePct}% repeat · {Math.round((topCluster?.confidenceScore ?? 0.85) * 100)}% AI conf.
+            </div>
             <button
               type="button"
               onClick={() =>
                 topCluster
                   ? onInspectCluster(topCluster.id)
-                  : onNavigateView('models')
+                  : onNavigateView('clusters')
               }
-              className="inline-flex items-center gap-1.5 rounded-xl bg-[#D9823B] px-4 py-2 text-xs font-bold text-white shadow-sm transition-colors hover:bg-[#c36f2b]"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#D97706] px-4 py-2 text-xs font-bold text-white transition-colors hover:bg-[#B45309]"
             >
-              <span>View Details</span>
+              <span>Inspect &amp; Override</span>
               <ArrowRight className="h-3.5 w-3.5" />
             </button>
           </div>
         </section>
       </div>
 
-      {/* News & Governance Updates Section */}
-      <section className="civic-card rounded-2xl p-6">
-        <div className="flex items-center justify-between gap-3">
+      {/* Governance Updates & Pilot Milestones */}
+      <section className="civic-card rounded-xl p-6">
+        <div className="flex items-center justify-between gap-3 border-b border-[#E2DDD2] pb-3 dark:border-[#1D3250]">
           <div className="flex items-center gap-2">
-            <Newspaper className="h-4 w-4 text-[#1B6B46]" />
-            <h2 className="font-display text-base font-bold text-[#0F353A] dark:text-white">
+            <Newspaper className="h-4 w-4 text-[#0B2545] dark:text-amber-300" />
+            <h2 className="font-display text-base font-bold text-[#0B2545] dark:text-white">
               Governance Updates &amp; Pilot Milestones
             </h2>
           </div>
@@ -843,16 +1015,16 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
           <div className="flex items-center gap-4 text-xs">
             <button
               type="button"
-              onClick={() => onNavigateView('outcomes')}
-              className="inline-flex items-center gap-1 font-bold text-[#1B6B46] hover:underline dark:text-emerald-300"
+              onClick={() => onNavigateView('governance')}
+              className="inline-flex items-center gap-1 font-bold text-[#15803D] hover:underline dark:text-emerald-300"
             >
               <ShieldCheck className="h-3.5 w-3.5" />
-              <span>Outcome Review</span>
+              <span>Audit Ledger</span>
             </button>
             <button
               type="button"
               onClick={() => onNavigateView('reports')}
-              className="inline-flex items-center gap-1 font-bold text-[#0F353A] hover:underline dark:text-teal-200"
+              className="inline-flex items-center gap-1 font-bold text-[#0B2545] hover:underline dark:text-amber-300"
             >
               <span>Reports</span>
               <ArrowRight className="h-3.5 w-3.5" />
@@ -861,47 +1033,36 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
         </div>
 
         <div className="mt-5 grid grid-cols-1 gap-5 md:grid-cols-3">
-          {DEMO_CIVIC_UPDATES.map((item, idx) => (
-            <motion.article
+          {DEMO_CIVIC_UPDATES.map((item) => (
+            <article
               key={item.title}
-              initial={{ opacity: 0, y: 16 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.35, delay: idx * 0.1 }}
-              whileHover={{ y: -4, transition: { duration: 0.2 } }}
-              className="group overflow-hidden rounded-2xl border border-[#E5E0D5] bg-white/90 shadow-sm transition-all hover:border-[#1B6B46]/60 hover:shadow-lg dark:border-[#1E3B42] dark:bg-[#0A181B]/80"
+              className="overflow-hidden rounded-xl border border-[#E2DDD2] bg-white dark:border-[#1D3250] dark:bg-[#091322]"
             >
               <div className="relative h-36 w-full overflow-hidden bg-slate-100 dark:bg-slate-800">
                 <img
                   src={item.image}
                   alt={item.title}
-                  className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-108"
+                  className="h-full w-full object-cover"
                 />
-                <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#081F23]/80 via-transparent to-transparent" />
-                <span className="absolute bottom-2.5 left-3 rounded-md bg-[#0F353A]/90 px-2 py-0.5 text-[10px] font-bold text-white shadow-xs backdrop-blur-xs">
+                <span className="absolute bottom-2 left-3 rounded bg-[#0B2545]/90 px-2 py-0.5 text-[10px] font-bold text-white">
                   {item.category}
                 </span>
               </div>
               <div className="p-4">
-                <div className="flex items-center justify-between text-[11px] text-[#5A6E72] dark:text-slate-400">
-                  <span className="font-bold text-[#1B6B46] dark:text-emerald-300">
+                <div className="flex items-center justify-between text-[11px] text-[#475569] dark:text-slate-400">
+                  <span className="font-bold text-[#15803D] dark:text-emerald-300">
                     {item.tag}
                   </span>
                   <span>{item.date}</span>
                 </div>
-                <h3 className="mt-1.5 font-display text-sm font-bold text-[#0F353A] group-hover:text-[#1B6B46] dark:text-white dark:group-hover:text-emerald-300 transition-colors">
+                <h3 className="mt-1.5 font-display text-sm font-bold text-[#0B2545] dark:text-white">
                   {item.title}
                 </h3>
-                <p className="mt-1 text-xs leading-relaxed text-[#5A6E72] dark:text-slate-400 line-clamp-2">
+                <p className="mt-1 text-xs leading-relaxed text-[#475569] dark:text-slate-400 line-clamp-2">
                   {item.summary}
                 </p>
-                <div className="mt-3 flex items-center justify-between border-t border-[#E5E0D5] pt-2 text-[10px] text-[#5A6E72] dark:border-[#1E3B42] dark:text-slate-400">
-                  <span className="font-medium text-[#D9823B]">{item.problemContext}</span>
-                  <span className="text-[#1B6B46] font-semibold dark:text-emerald-300 flex items-center gap-1 group-hover:translate-x-1 transition-transform">
-                    View Details &rarr;
-                  </span>
-                </div>
               </div>
-            </motion.article>
+            </article>
           ))}
         </div>
       </section>

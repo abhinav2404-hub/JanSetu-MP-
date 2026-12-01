@@ -1,7 +1,8 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   CheckCircle2,
   Database,
+  Download,
   FileAudio,
   FileUp,
   Loader2,
@@ -12,6 +13,7 @@ import {
 } from 'lucide-react';
 import type {
   AnalyticsContract,
+  DataEnvironmentMode,
   IngestionBatchRecord,
   NlpAnalysisResult,
   PilotDistrict,
@@ -28,8 +30,11 @@ interface IntakeViewProps {
   >;
   onUploadBatch: (payload: {
     fileName: string;
-    format: 'csv' | 'json';
+    format: 'csv' | 'json' | 'xlsx' | 'xls';
     rawContent: string;
+    dataMode?: DataEnvironmentMode;
+    sourceName?: string;
+    dataPeriod?: string;
   }) => Promise<void>;
   onApproveBatch: (id: string, decision: 'approved' | 'rejected') => Promise<void>;
   onCommitGrievance: (
@@ -39,12 +44,12 @@ interface IntakeViewProps {
   ) => Promise<void>;
 }
 
-const SAMPLE_CSV_DATASET = `ticketId,district,department,filedAt,text
-MP-DEMO-901,Sehore,Public Health Engineering,2026-11-26,"Name: Ramesh Verma, Mobile 9826543210. Ashta handpump dry again after 2 days of repair."
-MP-DEMO-902,Raisen,Energy / MPMKVVCL,2026-11-27,"Bareli feeder no 4 transformer tripped 3 times this week. Contact 9425011223."
-MP-DEMO-902,Raisen,Energy / MPMKVVCL,2026-11-27,"Duplicate filing for Bareli feeder no 4 transformer trip."
-,Vidisha,Revenue,2026-11-25,"Missing ticketId should be quarantined for data steward review."
-MP-DEMO-904,Betul,Social Justice & Empowerment,28-11-2026,"Invalid non-ISO date format should be quarantined."`;
+const SAMPLE_CSV_DATASET = `ticketId,district,department,category,filedAt,text
+MP-DEMO-901,Sehore,Public Health Engineering,Drinking Water Supply,2026-11-26,"Name: Ramesh Verma, Mobile 9826543210. Ashta handpump dry again after 2 days of repair."
+MP-DEMO-902,Raisen,Energy / MPMKVVCL,Transformer & Feeder Outage,2026-11-27,"Bareli feeder no 4 transformer tripped 3 times this week. Contact 9425011223."
+MP-DEMO-902,Raisen,Energy / MPMKVVCL,Transformer & Feeder Outage,2026-11-27,"Duplicate filing for Bareli feeder no 4 transformer trip."
+,Vidisha,Revenue,Mutation & Patwari Record,2026-11-25,"Missing ticketId should be quarantined for data steward review."
+MP-DEMO-904,Bhopal-Old,InvalidDept,UnknownCat,28-11-2026,"TEST DUMMY PLACEHOLDER entry with inconsistent district/dept and non-ISO date."`;
 
 const SAMPLE_PRESETS = [
   {
@@ -84,9 +89,12 @@ export const IntakeView: React.FC<IntakeViewProps> = ({
     audienceMode === 'citizen' ? 'nlp' : 'ingestion'
   );
 
-  // Batch Ingestion state
+  // Module I: Data Quality & Validation Lab state
   const [batchFileName, setBatchFileName] = useState('mp_demo_staging_nov26.csv');
-  const [batchFormat, setBatchFormat] = useState<'csv' | 'json'>('csv');
+  const [batchFormat, setBatchFormat] = useState<'csv' | 'json' | 'xlsx' | 'xls'>('csv');
+  const [batchDataMode, setBatchDataMode] = useState<DataEnvironmentMode>('demo');
+  const [sourceName, setSourceName] = useState('CM Helpline MP Batch Export');
+  const [dataPeriod, setDataPeriod] = useState('2026-11');
   const [batchRaw, setBatchRaw] = useState(SAMPLE_CSV_DATASET);
   const [batchBusy, setBatchBusy] = useState(false);
   const [batchError, setBatchError] = useState<string | null>(null);
@@ -118,17 +126,42 @@ export const IntakeView: React.FC<IntakeViewProps> = ({
   const chunksRef = useRef<Blob[]>([]);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
+  const prevBatchCountRef = useRef(batches.length);
+
+  useEffect(() => {
+    if (batches.length > prevBatchCountRef.current && batches[0]) {
+      setSelectedBatchId(batches[0].id);
+    } else if (batches.length > 0 && !batches.some((b) => b.id === selectedBatchId)) {
+      setSelectedBatchId(batches[0].id);
+    }
+    prevBatchCountRef.current = batches.length;
+  }, [batches, selectedBatchId]);
+
   const activeBatch = batches.find((b) => b.id === selectedBatchId) ?? batches[0];
   const qualitySeries = dataQualityContract?.series ?? [];
 
   const handleDatasetFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    const text = await file.text();
-    const isJson = file.name.toLowerCase().endsWith('.json');
+    const lower = file.name.toLowerCase();
     setBatchFileName(file.name);
-    setBatchFormat(isJson ? 'json' : 'csv');
-    setBatchRaw(text);
+
+    if (lower.endsWith('.xlsx') || lower.endsWith('.xls')) {
+      const fmt: 'xlsx' | 'xls' = lower.endsWith('.xls') && !lower.endsWith('.xlsx') ? 'xls' : 'xlsx';
+      setBatchFormat(fmt);
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result || ''));
+        reader.onerror = () => reject(new Error('Failed to read Excel workbook.'));
+        reader.readAsDataURL(file);
+      });
+      const base64 = dataUrl.includes(',') ? dataUrl.split(',')[1] : dataUrl;
+      setBatchRaw(base64);
+    } else {
+      const text = await file.text();
+      setBatchFormat(lower.endsWith('.json') ? 'json' : 'csv');
+      setBatchRaw(text);
+    }
     e.target.value = '';
   };
 
@@ -141,6 +174,9 @@ export const IntakeView: React.FC<IntakeViewProps> = ({
         fileName: batchFileName,
         format: batchFormat,
         rawContent: batchRaw,
+        dataMode: batchDataMode,
+        sourceName,
+        dataPeriod,
       });
     } catch (err) {
       setBatchError(err instanceof Error ? err.message : 'Batch upload failed.');
@@ -209,9 +245,7 @@ export const IntakeView: React.FC<IntakeViewProps> = ({
       setSttRedactions(data.redactionsApplied ?? []);
       setAnalysis(null);
     } catch (err) {
-      setErrorMsg(
-        err instanceof Error ? err.message : 'Unable to transcribe audio.'
-      );
+      setErrorMsg(err instanceof Error ? err.message : 'Unable to transcribe audio.');
     } finally {
       setIsTranscribing(false);
     }
@@ -296,9 +330,7 @@ export const IntakeView: React.FC<IntakeViewProps> = ({
         `De-identified grievance logged to ${districtName} (${blockName}) pilot queue and audited.`
       );
     } catch (err) {
-      setErrorMsg(
-        err instanceof Error ? err.message : 'Failed to log grievance.'
-      );
+      setErrorMsg(err instanceof Error ? err.message : 'Failed to log grievance.');
     } finally {
       setIsCommitting(false);
     }
@@ -307,52 +339,51 @@ export const IntakeView: React.FC<IntakeViewProps> = ({
   return (
     <div className="space-y-8">
       {audienceMode === 'citizen' && (
-        <div className="civic-callout-warm rounded-2xl p-4 text-xs text-[#142A2E] dark:text-slate-200">
-          <div className="font-bold text-[#0F353A] dark:text-teal-100">
+        <div className="civic-callout-warm rounded-xl p-4 text-xs text-[#0F172A] dark:text-slate-200">
+          <div className="font-bold text-[#0B2545] dark:text-amber-300">
             Simple Citizen Intake Guide
           </div>
-          <p className="mt-1 leading-relaxed text-[#4F5D5A] dark:text-slate-300">
+          <p className="mt-1 leading-relaxed text-[#475569] dark:text-slate-300">
             Type or speak your service issue in Hindi, English, Hinglish, or your regional language. Phone numbers and Aadhaar IDs are automatically masked before review.
           </p>
         </div>
       )}
 
       {/* Sub-view switcher */}
-      <div className="civic-toolbar-glass flex flex-wrap items-center justify-between gap-3 rounded-2xl p-2.5">
+      <div className="civic-toolbar-glass flex flex-wrap items-center justify-between gap-3 rounded-xl p-2.5">
         <div className="flex flex-wrap items-center gap-1">
           <button
             type="button"
             onClick={() => setSubTab('ingestion')}
-            className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition-colors ${
+            className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-bold transition-colors ${
               subTab === 'ingestion'
-                ? 'bg-[#0F353A] text-white dark:bg-[#1B6B46]'
-                : 'text-[#5A6E72] hover:text-[#0F353A] dark:text-slate-400 dark:hover:text-white'
+                ? 'bg-[#0B2545] text-white dark:bg-[#15803D]'
+                : 'text-[#475569] hover:text-[#0B2545] dark:text-slate-400 dark:hover:text-white'
             }`}
           >
             <Database className="h-3.5 w-3.5" />
-            <span>CSV / JSON Dataset Staging &amp; Data Quality</span>
+            <span>Module I · Data Quality &amp; Validation Lab (CSV / Excel / JSON)</span>
           </button>
           <button
             type="button"
             onClick={() => setSubTab('nlp')}
-            className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition-colors ${
+            className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-bold transition-colors ${
               subTab === 'nlp'
-                ? 'bg-[#0F353A] text-white dark:bg-[#1B6B46]'
-                : 'text-[#5A6E72] hover:text-[#0F353A] dark:text-slate-400 dark:hover:text-white'
+                ? 'bg-[#0B2545] text-white dark:bg-[#15803D]'
+                : 'text-[#475569] hover:text-[#0B2545] dark:text-slate-400 dark:hover:text-white'
             }`}
           >
             <Shield className="h-3.5 w-3.5" />
             <span>Single Grievance PII Redaction &amp; Voice NLP</span>
           </button>
         </div>
-        <span className="px-2 font-mono text-[11px] font-semibold text-[#D9823B]">
-          ILLUSTRATIVE DEMO DATA · PII MASKED BEFORE STORAGE
+        <span className="px-2 font-mono text-[11px] font-bold text-[#B45309] dark:text-amber-300">
+          SERVER-SIDE PII MASKING + 7-CHECK SCHEMA VALIDATOR
         </span>
       </div>
 
       {subTab === 'ingestion' ? (
         <div className="space-y-8">
-          {/* Graph 14: Data Quality & Completeness */}
           <ChartCardFrame
             contract={dataQualityContract}
             tableHeaders={['Quality Check', 'Score %', 'Target %', 'Status']}
@@ -374,16 +405,16 @@ export const IntakeView: React.FC<IntakeViewProps> = ({
               {qualitySeries.map((item) => (
                 <div key={item.metric} className="space-y-1">
                   <div className="flex justify-between text-xs">
-                    <span className="font-medium text-[#263746] dark:text-slate-200">
+                    <span className="font-semibold text-[#0B2545] dark:text-slate-200">
                       {item.metric}
                     </span>
-                    <span className="font-mono text-[11px] tabular-nums text-[#287A59] dark:text-emerald-400">
+                    <span className="font-mono text-[11px] tabular-nums text-[#15803D] dark:text-emerald-400">
                       {item.scorePct}% (Target ≥ {item.targetPct}%)
                     </span>
                   </div>
-                  <div className="h-2.5 w-full overflow-hidden rounded-xs bg-slate-100 dark:bg-slate-800">
+                  <div className="h-2.5 w-full overflow-hidden rounded bg-[#FAF8F3] dark:bg-[#091322]">
                     <div
-                      className="h-full bg-[#287A59]"
+                      className="h-full bg-[#15803D]"
                       style={{ width: `${item.scorePct}%` }}
                     />
                   </div>
@@ -392,40 +423,39 @@ export const IntakeView: React.FC<IntakeViewProps> = ({
             </div>
           </ChartCardFrame>
 
-          {/* Batch Upload & Steward Quarantine Review */}
           <div className="grid grid-cols-1 gap-7 lg:grid-cols-12">
             <form
               onSubmit={handleStageBatch}
-              className="civic-card space-y-4 rounded-2xl p-6 lg:col-span-6"
+              className="civic-card space-y-4 rounded-xl p-6 lg:col-span-6"
             >
-              <div className="flex items-center justify-between border-b border-[#EAE5D8] pb-3 dark:border-[#1E3B42]">
+              <div className="flex items-center justify-between border-b border-[#E2DDD2] pb-3 dark:border-[#1D3250]">
                 <div>
-                  <h2 className="font-display text-base font-bold text-[#0F353A] dark:text-slate-100">
-                    Stage De-Identified CSV / JSON Dataset
+                  <h2 className="font-display text-base font-bold text-[#0B2545] dark:text-slate-100">
+                    Upload &amp; Inspect CSV, Excel (.xlsx/.xls), or JSON
                   </h2>
-                  <p className="mt-0.5 text-xs text-[#5A6E72] dark:text-slate-400">
-                    Validates required fields, checks ISO dates, flags duplicates, quarantines malformed rows, and redacts PII server-side.
+                  <p className="mt-0.5 text-xs text-[#475569] dark:text-slate-400">
+                    Checks missing values, duplicates, invalid dates, inconsistent district/dept names, invalid categories, suspicious entries, and redacts PII.
                   </p>
                 </div>
                 <input
                   ref={datasetInputRef}
                   type="file"
-                  accept=".csv,.json"
+                  accept=".csv,.json,.xlsx,.xls"
                   onChange={(e) => void handleDatasetFileUpload(e)}
                   className="hidden"
                 />
                 <button
                   type="button"
                   onClick={() => datasetInputRef.current?.click()}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-[#DDD7C8] bg-white px-3 py-1.5 text-xs font-semibold text-[#142A2E] hover:bg-[#F7F5EE] dark:border-[#24434A] dark:bg-[#0D2126] dark:text-slate-200 whitespace-nowrap"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#CBD5E1] bg-white px-3 py-1.5 text-xs font-bold text-[#0B2545] hover:bg-[#FAF8F3] dark:border-[#1D3250] dark:bg-[#091322] dark:text-slate-200 whitespace-nowrap"
                 >
                   <FileUp className="h-3.5 w-3.5" />
-                  Load File
+                  Load CSV / Excel
                 </button>
               </div>
 
               {batchError && (
-                <div className="rounded-xl border border-[#B54747]/40 bg-red-50 px-3 py-2 text-xs text-[#B54747] dark:bg-red-950/30 dark:text-rose-300">
+                <div className="rounded-lg border border-red-300 bg-red-50 px-3 py-2 text-xs text-[#B91C1C]">
                   {batchError}
                 </div>
               )}
@@ -435,90 +465,139 @@ export const IntakeView: React.FC<IntakeViewProps> = ({
                   type="text"
                   value={batchFileName}
                   onChange={(e) => setBatchFileName(e.target.value)}
-                  className="sm:col-span-2 rounded-xl border border-[#DDD7C8] bg-white px-3 py-2 font-mono text-xs dark:border-[#24434A] dark:bg-[#0D2126] dark:text-slate-200"
+                  aria-label="Dataset filename"
+                  className="sm:col-span-2 rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 font-mono text-xs dark:border-[#1D3250] dark:bg-[#091322] dark:text-slate-200"
                 />
                 <select
+                  aria-label="Dataset format"
                   value={batchFormat}
-                  onChange={(e) => setBatchFormat(e.target.value as 'csv' | 'json')}
-                  className="rounded-xl border border-[#DDD7C8] bg-white px-3 py-2 font-mono text-xs dark:border-[#24434A] dark:bg-[#0D2126] dark:text-slate-200"
+                  onChange={(e) =>
+                    setBatchFormat(e.target.value as 'csv' | 'json' | 'xlsx' | 'xls')
+                  }
+                  className="rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 font-mono text-xs dark:border-[#1D3250] dark:bg-[#091322] dark:text-slate-200"
                 >
                   <option value="csv">CSV</option>
                   <option value="json">JSON</option>
+                  <option value="xlsx">Excel (.xlsx)</option>
+                  <option value="xls">Excel (.xls)</option>
                 </select>
               </div>
 
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <select
+                  aria-label="Target environment mode"
+                  value={batchDataMode}
+                  onChange={(e) => setBatchDataMode(e.target.value as DataEnvironmentMode)}
+                  className="rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-xs font-semibold dark:border-[#1D3250] dark:bg-[#091322] dark:text-slate-200"
+                >
+                  <option value="demo">Target: Demo Sandbox</option>
+                  <option value="real">Target: Real Data Mode</option>
+                </select>
+                <input
+                  type="text"
+                  value={sourceName}
+                  onChange={(e) => setSourceName(e.target.value)}
+                  placeholder="Source agency (e.g., CM Helpline MP)"
+                  className="rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-xs dark:border-[#1D3250] dark:bg-[#091322] dark:text-slate-200"
+                />
+                <input
+                  type="text"
+                  value={dataPeriod}
+                  onChange={(e) => setDataPeriod(e.target.value)}
+                  placeholder="Period (e.g., 2026-11)"
+                  className="rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 font-mono text-xs dark:border-[#1D3250] dark:bg-[#091322] dark:text-slate-200"
+                />
+              </div>
+
               <textarea
-                rows={8}
-                value={batchRaw}
+                rows={7}
+                value={
+                  batchFormat === 'xlsx' || batchFormat === 'xls'
+                    ? `[Binary Excel workbook staged (${batchRaw.length} base64 chars) — click "Run 7-Check Validation & Stage" below]`
+                    : batchRaw
+                }
+                readOnly={batchFormat === 'xlsx' || batchFormat === 'xls'}
                 onChange={(e) => setBatchRaw(e.target.value)}
-                className="w-full rounded-xl border border-[#DDD7C8] bg-white p-3 font-mono text-xs leading-relaxed text-[#142A2E] dark:border-[#24434A] dark:bg-[#0D2126] dark:text-slate-200"
+                className="w-full rounded-lg border border-[#CBD5E1] bg-white p-3 font-mono text-xs leading-relaxed text-[#0F172A] dark:border-[#1D3250] dark:bg-[#091322] dark:text-slate-200"
               />
 
               <div className="flex justify-end">
                 <button
                   type="submit"
                   disabled={batchBusy}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#1B6B46] px-4 py-2 text-xs font-semibold text-white hover:bg-[#145338] disabled:opacity-50"
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#0B2545] px-4 py-2 text-xs font-bold text-white hover:bg-[#13315C] disabled:opacity-50 dark:bg-[#15803D]"
                 >
                   {batchBusy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                  <span>Validate, Redact &amp; Stage Batch</span>
+                  <span>Run 7-Check Validation, Redact &amp; Stage</span>
                 </button>
               </div>
             </form>
 
-            {/* Staged Batches & Data Steward Approval */}
-            <section className="civic-card space-y-4 rounded-2xl p-6 lg:col-span-6">
-              <h2 className="font-display text-base font-semibold text-[#153653] dark:text-slate-100">
-                Staged Ingestion Batches ({batches.length})
-              </h2>
+            {/* Staged Batches & 7-Check Data Quality Inspection Report */}
+            <section className="civic-card space-y-4 rounded-xl p-6 lg:col-span-6">
+              <div className="flex items-center justify-between border-b border-[#E2DDD2] pb-3 dark:border-[#1D3250]">
+                <h2 className="font-display text-base font-bold text-[#0B2545] dark:text-slate-100">
+                  Validated Datasets &amp; Quarantine Lab ({batches.length})
+                </h2>
+                {activeBatch && (
+                  <a
+                    href={`/api/v1/ingestion/batches/${activeBatch.id}/report`}
+                    className="inline-flex items-center gap-1 rounded-lg border border-[#CBD5E1] bg-white px-2.5 py-1 text-[11px] font-bold text-[#0B2545] hover:bg-[#FAF8F3] dark:border-[#1D3250] dark:bg-[#091322] dark:text-amber-300"
+                  >
+                    <Download className="h-3 w-3" />
+                    <span>Quality Report CSV</span>
+                  </a>
+                )}
+              </div>
+
               <div className="space-y-2">
                 {batches.map((b) => (
                   <button
                     key={b.id}
                     type="button"
                     onClick={() => setSelectedBatchId(b.id)}
-                    className={`w-full rounded border p-3 text-left text-xs transition-colors ${
+                    className={`w-full rounded-lg border p-3 text-left text-xs transition-colors ${
                       activeBatch?.id === b.id
-                        ? 'border-[#176B87] bg-[#176B87]/5 dark:border-sky-500 dark:bg-sky-950/30'
-                        : 'border-slate-200 hover:bg-slate-50 dark:border-slate-800 dark:hover:bg-slate-800/40'
+                        ? 'border-l-4 border-[#0B2545] bg-[#FAF8F3] dark:border-[#D97706] dark:bg-[#13253F]'
+                        : 'border-[#E2DDD2] hover:bg-[#FAF8F3] dark:border-[#1D3250] dark:hover:bg-white/5'
                     }`}
                   >
                     <div className="flex items-center justify-between font-mono">
-                      <span className="font-semibold text-[#153653] dark:text-slate-100">
-                        {b.fileName}
+                      <span className="font-bold text-[#0B2545] dark:text-slate-100">
+                        {b.fileName} ({b.format.toUpperCase()})
                       </span>
                       <span
-                        className={`uppercase font-semibold ${
+                        className={`font-bold uppercase ${
                           b.status === 'approved'
-                            ? 'text-[#287A59]'
+                            ? 'text-[#15803D]'
                             : b.status === 'rejected'
-                              ? 'text-[#B54747]'
-                              : 'text-[#D99A2B]'
+                              ? 'text-[#B91C1C]'
+                              : 'text-[#B45309]'
                         }`}
                       >
                         {b.status.replace('_', ' ')}
                       </span>
                     </div>
-                    <div className="mt-1 font-mono text-[11px] text-[#667987] tabular-nums dark:text-slate-400">
-                      Valid {b.validRows}/{b.totalRows} · Quarantined {b.quarantinedRows} · Dups{' '}
-                      {b.duplicateRows} · PII Redacted {b.piiRedactedCount}
+                    <div className="mt-1 font-mono text-[11px] text-[#475569] tabular-nums dark:text-slate-400">
+                      Quality {b.qualityScorePct ?? 100}% · Valid {b.validRows}/{b.totalRows} · Quarantined{' '}
+                      {b.quarantinedRows} · Dups {b.duplicateRows} · Mode: {(b.dataMode ?? 'demo').toUpperCase()}
                     </div>
                   </button>
                 ))}
               </div>
 
               {activeBatch && (
-                <div className="space-y-3 border-t border-slate-200 pt-4 text-xs dark:border-slate-800">
+                <div className="space-y-4 border-t border-[#E2DDD2] pt-4 text-xs dark:border-[#1D3250]">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="font-semibold text-[#153653] dark:text-slate-200">
-                      Data Steward Verification ({activeBatch.fileName})
+                    <span className="font-bold text-[#0B2545] dark:text-slate-200">
+                      7-Check Inspection Breakdown ({activeBatch.fileName})
                     </span>
                     <div className="flex gap-2">
                       <button
                         type="button"
                         disabled={batchBusy}
                         onClick={() => void handleBatchDecision(activeBatch.id, 'approved')}
-                        className="inline-flex items-center gap-1 rounded bg-[#287A59] px-3 py-1.5 text-xs font-medium text-white hover:bg-emerald-800 disabled:opacity-50"
+                        className="inline-flex items-center gap-1 rounded-lg bg-[#15803D] px-3 py-1.5 text-xs font-bold text-white hover:bg-[#166534] disabled:opacity-50"
                       >
                         <CheckCircle2 className="h-3.5 w-3.5" />
                         Approve Batch
@@ -527,7 +606,7 @@ export const IntakeView: React.FC<IntakeViewProps> = ({
                         type="button"
                         disabled={batchBusy}
                         onClick={() => void handleBatchDecision(activeBatch.id, 'rejected')}
-                        className="inline-flex items-center gap-1 rounded border border-[#B54747]/40 px-3 py-1.5 text-xs font-medium text-[#B54747] hover:bg-red-50 disabled:opacity-50"
+                        className="inline-flex items-center gap-1 rounded-lg border border-red-300 px-3 py-1.5 text-xs font-bold text-[#B91C1C] hover:bg-red-50 disabled:opacity-50"
                       >
                         <XCircle className="h-3.5 w-3.5" />
                         Reject
@@ -535,12 +614,37 @@ export const IntakeView: React.FC<IntakeViewProps> = ({
                     </div>
                   </div>
 
+                  {activeBatch.checkBreakdown && (
+                    <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                      {[
+                        ['Missing Values', activeBatch.checkBreakdown.missingValues],
+                        ['Duplicate Records', activeBatch.checkBreakdown.duplicateRecords],
+                        ['Invalid Dates', activeBatch.checkBreakdown.invalidDates],
+                        ['Bad Districts', activeBatch.checkBreakdown.inconsistentDistricts],
+                        ['Bad Depts', activeBatch.checkBreakdown.inconsistentDepartments],
+                        ['Bad Categories', activeBatch.checkBreakdown.incorrectCategories],
+                        ['Suspicious Entries', activeBatch.checkBreakdown.suspiciousEntries],
+                        ['PII Redacted', activeBatch.piiRedactedCount],
+                      ].map(([label, val]) => (
+                        <div
+                          key={String(label)}
+                          className="rounded-lg border border-[#E2DDD2] bg-[#FAF8F3] p-2 dark:border-[#1D3250] dark:bg-[#091322]"
+                        >
+                          <div className="text-[10px] text-[#64748B]">{label}</div>
+                          <div className="font-mono text-sm font-bold text-[#0B2545] tabular-nums dark:text-white">
+                            {val}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
                   {activeBatch.validationErrors.length > 0 && (
-                    <div className="rounded border border-[#D99A2B]/40 bg-amber-50/60 p-3 dark:bg-amber-950/20">
-                      <div className="font-semibold text-[#D99A2B]">
-                        Quarantined Validation Errors ({activeBatch.validationErrors.length})
+                    <div className="rounded-lg border border-amber-300 bg-amber-50/70 p-3 dark:border-amber-700/60 dark:bg-amber-950/20">
+                      <div className="font-bold text-[#B45309] dark:text-amber-300">
+                        Quarantined Validation Defects ({activeBatch.validationErrors.length})
                       </div>
-                      <ul className="mt-1 space-y-1 font-mono text-[11px] text-[#263746] dark:text-slate-300">
+                      <ul className="mt-1 max-h-32 space-y-1 overflow-y-auto font-mono text-[11px] text-[#0F172A] dark:text-slate-300">
                         {activeBatch.validationErrors.map((err, i) => (
                           <li key={i}>
                             Row {err.row} ({err.field}): {err.message}
@@ -552,18 +656,18 @@ export const IntakeView: React.FC<IntakeViewProps> = ({
 
                   {activeBatch.previewRows.length > 0 && (
                     <div className="space-y-1.5">
-                      <div className="font-semibold text-[#153653] dark:text-slate-200">
+                      <div className="font-bold text-[#0B2545] dark:text-slate-200">
                         Redacted Preview Rows
                       </div>
                       {activeBatch.previewRows.map((row) => (
                         <div
                           key={row.ticketId}
-                          className="rounded border border-slate-200 bg-[#F4F7FA] p-2.5 dark:border-slate-800 dark:bg-slate-900"
+                          className="rounded-lg border border-[#E2DDD2] bg-[#FAF8F3] p-2.5 dark:border-[#1D3250] dark:bg-[#091322]"
                         >
-                          <div className="font-mono text-[11px] text-[#667987] dark:text-slate-400">
+                          <div className="font-mono text-[11px] text-[#475569] dark:text-slate-400">
                             {row.ticketId} · {row.district} · {row.department} · {row.filedAt}
                           </div>
-                          <div className="mt-0.5 text-[#263746] dark:text-slate-200">
+                          <div className="mt-0.5 text-[#0F172A] dark:text-slate-200">
                             {row.redactedSummary}
                           </div>
                         </div>
@@ -577,23 +681,21 @@ export const IntakeView: React.FC<IntakeViewProps> = ({
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-7 lg:grid-cols-12">
-          {/* Left Input & Consent Gate */}
           <form
             onSubmit={handleAnalyze}
-            className="civic-card space-y-5 rounded-2xl p-6 lg:col-span-6"
+            className="civic-card space-y-5 rounded-xl p-6 lg:col-span-6"
           >
-            <div className="border-b border-[#EAE5D8] pb-4 dark:border-[#1E3B42]">
-              <h2 className="font-display text-base font-bold text-[#0F353A] dark:text-slate-100">
+            <div className="border-b border-[#E2DDD2] pb-4 dark:border-[#1D3250]">
+              <h2 className="font-display text-base font-bold text-[#0B2545] dark:text-slate-100">
                 Bilingual Grievance Intake &amp; PII Redaction
               </h2>
-              <p className="mt-1 text-xs text-[#5A6E72] dark:text-slate-400">
+              <p className="mt-1 text-xs text-[#475569] dark:text-slate-400">
                 Phone numbers, Aadhaar/Samagra IDs, IFSC codes, and personal names are masked server-side before Gemini NLP classification and cluster matching.
               </p>
             </div>
 
-            {/* Presets */}
             <div>
-              <div className="text-xs font-medium text-[#263746] dark:text-slate-300">
+              <div className="text-xs font-semibold text-[#0F172A] dark:text-slate-300">
                 Test Sample Grievances (Simulated De-identified / Mock PII)
               </div>
               <div className="mt-2 flex flex-wrap gap-2">
@@ -602,7 +704,7 @@ export const IntakeView: React.FC<IntakeViewProps> = ({
                     key={preset.id}
                     type="button"
                     onClick={() => applyPreset(preset)}
-                    className="rounded-md border border-slate-300 bg-[#F4F7FA] px-3 py-1.5 text-xs font-medium text-[#263746] transition-colors hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                    className="rounded-lg border border-[#CBD5E1] bg-[#FAF8F3] px-3 py-1.5 text-xs font-semibold text-[#0B2545] transition-colors hover:bg-[#EFECE3] dark:border-[#1D3250] dark:bg-[#091322] dark:text-slate-200"
                   >
                     {preset.label}
                   </button>
@@ -610,12 +712,11 @@ export const IntakeView: React.FC<IntakeViewProps> = ({
               </div>
             </div>
 
-            {/* Aggregated Location */}
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div>
                 <label
                   htmlFor="intake-district"
-                  className="block text-xs font-medium text-[#263746] dark:text-slate-300"
+                  className="block text-xs font-semibold text-[#0F172A] dark:text-slate-300"
                 >
                   District (Aggregated)
                 </label>
@@ -623,7 +724,7 @@ export const IntakeView: React.FC<IntakeViewProps> = ({
                   id="intake-district"
                   value={districtName}
                   onChange={(e) => handleDistrictChange(e.target.value)}
-                  className="mt-1.5 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-[#263746] dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                  className="mt-1.5 w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm text-[#0F172A] dark:border-[#1D3250] dark:bg-[#091322] dark:text-slate-100"
                 >
                   {districts.map((d) => (
                     <option key={d.id} value={d.name}>
@@ -636,7 +737,7 @@ export const IntakeView: React.FC<IntakeViewProps> = ({
               <div>
                 <label
                   htmlFor="intake-block"
-                  className="block text-xs font-medium text-[#263746] dark:text-slate-300"
+                  className="block text-xs font-semibold text-[#0F172A] dark:text-slate-300"
                 >
                   Block / Tehsil (Minimum Spatial Unit)
                 </label>
@@ -644,7 +745,7 @@ export const IntakeView: React.FC<IntakeViewProps> = ({
                   id="intake-block"
                   value={blockName}
                   onChange={(e) => setBlockName(e.target.value)}
-                  className="mt-1.5 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-[#263746] dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                  className="mt-1.5 w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm text-[#0F172A] dark:border-[#1D3250] dark:bg-[#091322] dark:text-slate-100"
                 >
                   {(activeDistrict?.blocks ?? []).map((b) => (
                     <option key={b.id} value={b.name}>
@@ -655,21 +756,20 @@ export const IntakeView: React.FC<IntakeViewProps> = ({
               </div>
             </div>
 
-            {/* Consented Speech-to-Text Box */}
-            <div className="rounded-md border border-slate-200 bg-[#F4F7FA] p-4 dark:border-slate-800 dark:bg-slate-900">
+            <div className="rounded-lg border border-[#E2DDD2] bg-[#FAF8F3] p-4 dark:border-[#1D3250] dark:bg-[#091322]">
               <div className="flex items-start gap-2.5">
                 <input
                   id="stt-consent-checkbox"
                   type="checkbox"
                   checked={consentConfirmed}
                   onChange={(e) => setConsentConfirmed(e.target.checked)}
-                  className="mt-0.5 h-4 w-4 rounded border-slate-300 accent-[#176B87]"
+                  className="mt-0.5 h-4 w-4 rounded border-slate-300 accent-[#0B2545]"
                 />
                 <label
                   htmlFor="stt-consent-checkbox"
-                  className="text-xs leading-relaxed text-[#263746] dark:text-slate-300"
+                  className="text-xs leading-relaxed text-[#0F172A] dark:text-slate-300"
                 >
-                  <span className="font-semibold text-[#153653] dark:text-white">
+                  <span className="font-bold text-[#0B2545] dark:text-white">
                     Consent-Gated Speech-to-Text:
                   </span>{' '}
                   I confirm the citizen provided explicit verbal consent for voice transcription. Raw audio is discarded immediately after redacted text extraction.
@@ -682,16 +782,16 @@ export const IntakeView: React.FC<IntakeViewProps> = ({
                     type="button"
                     disabled={!consentConfirmed || isTranscribing}
                     onClick={startRecording}
-                    className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-[#263746] transition-colors hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-[#CBD5E1] bg-white px-3 py-1.5 text-xs font-semibold text-[#0B2545] transition-colors hover:bg-[#FAF8F3] disabled:cursor-not-allowed disabled:opacity-50 dark:border-[#1D3250] dark:bg-[#0F1D32] dark:text-slate-200"
                   >
-                    <Mic className="h-3.5 w-3.5 text-[#176B87]" />
+                    <Mic className="h-3.5 w-3.5 text-[#D97706]" />
                     <span>Record Consented Audio</span>
                   </button>
                 ) : (
                   <button
                     type="button"
                     onClick={stopRecording}
-                    className="inline-flex items-center gap-1.5 rounded-md bg-[#B54747] px-3 py-1.5 text-xs font-medium text-white hover:bg-red-800"
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#B91C1C] px-3 py-1.5 text-xs font-bold text-white hover:bg-red-800"
                   >
                     <Square className="h-3.5 w-3.5" />
                     <span>Stop &amp; Transcribe</span>
@@ -709,14 +809,14 @@ export const IntakeView: React.FC<IntakeViewProps> = ({
                   type="button"
                   disabled={!consentConfirmed || isTranscribing || isRecording}
                   onClick={() => fileInputRef.current?.click()}
-                  className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-[#263746] transition-colors hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#CBD5E1] bg-white px-3 py-1.5 text-xs font-semibold text-[#0B2545] transition-colors hover:bg-[#FAF8F3] disabled:cursor-not-allowed disabled:opacity-50 dark:border-[#1D3250] dark:bg-[#0F1D32] dark:text-slate-200"
                 >
-                  <FileAudio className="h-3.5 w-3.5 text-[#667987]" />
+                  <FileAudio className="h-3.5 w-3.5 text-[#64748B]" />
                   <span>Upload Audio Clip</span>
                 </button>
 
                 {isTranscribing && (
-                  <span className="inline-flex items-center gap-1.5 text-xs text-[#176B87]">
+                  <span className="inline-flex items-center gap-1.5 text-xs text-[#0B2545]">
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
                     Transcribing &amp; masking PII...
                   </span>
@@ -724,17 +824,16 @@ export const IntakeView: React.FC<IntakeViewProps> = ({
               </div>
 
               {sttRedactions.length > 0 && (
-                <div className="mt-2.5 text-[11px] text-[#287A59] dark:text-emerald-400">
+                <div className="mt-2.5 text-[11px] font-semibold text-[#15803D] dark:text-emerald-400">
                   Audio transcript redacted prior to display: {sttRedactions.join(', ')}
                 </div>
               )}
             </div>
 
-            {/* Grievance Text Area */}
             <div>
               <label
                 htmlFor="grievance-text"
-                className="block text-xs font-medium text-[#263746] dark:text-slate-300"
+                className="block text-xs font-semibold text-[#0F172A] dark:text-slate-300"
               >
                 Grievance Text (Hindi Devanagari, Hinglish, or English)
               </label>
@@ -744,28 +843,28 @@ export const IntakeView: React.FC<IntakeViewProps> = ({
                 value={rawText}
                 onChange={(e) => setRawText(e.target.value)}
                 placeholder="Paste or transcribe citizen grievance text..."
-                className="mt-1.5 w-full rounded-md border border-slate-300 bg-white px-3 py-2.5 text-sm leading-relaxed text-[#263746] placeholder:text-slate-400 focus:border-[#176B87] focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                className="mt-1.5 w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2.5 text-sm leading-relaxed text-[#0F172A] placeholder:text-slate-400 dark:border-[#1D3250] dark:bg-[#091322] dark:text-slate-100"
               />
             </div>
 
             {errorMsg && (
               <div
                 role="alert"
-                className="rounded-md border border-[#B54747]/40 bg-red-50 px-4 py-3 text-xs font-medium text-[#B54747] dark:bg-red-950/30 dark:text-rose-300"
+                className="rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-xs font-medium text-[#B91C1C]"
               >
                 {errorMsg}
               </div>
             )}
 
-            <div className="flex items-center justify-between border-t border-slate-200 pt-4 dark:border-slate-800">
-              <span className="flex items-center gap-1.5 text-xs text-[#667987] dark:text-slate-400">
+            <div className="flex items-center justify-between border-t border-[#E2DDD2] pt-4 dark:border-[#1D3250]">
+              <span className="flex items-center gap-1.5 text-xs text-[#475569] dark:text-slate-400">
                 <Shield className="h-3.5 w-3.5" />
                 Server-side PII redaction + Gemini NLP
               </span>
               <button
                 type="submit"
                 disabled={isAnalyzing || rawText.trim().length < 8}
-                className="inline-flex items-center gap-2 rounded-xl bg-[#1B6B46] px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#145338] disabled:opacity-60"
+                className="inline-flex items-center gap-2 rounded-lg bg-[#0B2545] px-4 py-2 text-sm font-bold text-white transition-colors hover:bg-[#13315C] disabled:opacity-60 dark:bg-[#15803D]"
               >
                 {isAnalyzing && <Loader2 className="h-4 w-4 animate-spin" />}
                 <span>{isAnalyzing ? 'Analyzing...' : 'Run De-Identified NLP'}</span>
@@ -773,23 +872,22 @@ export const IntakeView: React.FC<IntakeViewProps> = ({
             </div>
           </form>
 
-          {/* Right Explainable Analysis Output */}
-          <section className="civic-card rounded-2xl p-6 lg:col-span-6">
-            <div className="border-b border-slate-200 pb-4 dark:border-slate-800">
-              <h2 className="font-display text-base font-semibold text-[#153653] dark:text-slate-100">
+          <section className="civic-card rounded-xl p-6 lg:col-span-6">
+            <div className="border-b border-[#E2DDD2] pb-4 dark:border-[#1D3250]">
+              <h2 className="font-display text-base font-bold text-[#0B2545] dark:text-slate-100">
                 Explainable Taxonomy, Duplicate &amp; Root-Cause Output
               </h2>
-              <p className="mt-1 text-xs text-[#667987] dark:text-slate-400">
+              <p className="mt-1 text-xs text-[#475569] dark:text-slate-400">
                 Advisory classification and preventive action recommendation requiring officer confirmation.
               </p>
             </div>
 
             {!analysis ? (
               <div className="py-16 text-center">
-                <p className="text-sm font-medium text-[#153653] dark:text-slate-100">
+                <p className="text-sm font-semibold text-[#0B2545] dark:text-slate-100">
                   No grievance analyzed yet in this session
                 </p>
-                <p className="mx-auto mt-1.5 max-w-md text-xs leading-relaxed text-[#667987] dark:text-slate-400">
+                <p className="mx-auto mt-1.5 max-w-md text-xs leading-relaxed text-[#475569] dark:text-slate-400">
                   Select a bilingual sample preset or enter grievance text on the left and run de-identified NLP to inspect PII masking, taxonomy mapping, duplicate detection, and root-cause matching.
                 </p>
               </div>
@@ -797,112 +895,81 @@ export const IntakeView: React.FC<IntakeViewProps> = ({
               <div className="mt-5 space-y-5">
                 <div>
                   <div className="flex items-center justify-between text-xs">
-                    <span className="font-semibold text-[#153653] dark:text-slate-100">
+                    <span className="font-bold text-[#0B2545] dark:text-slate-100">
                       1. Redacted Text Sent to Model
                     </span>
-                    <span className="font-mono text-[#287A59] dark:text-emerald-400">
+                    <span className="font-mono font-semibold text-[#15803D] dark:text-emerald-400">
                       {analysis.redactionsApplied.length > 0
                         ? `Masked: ${analysis.redactionsApplied.join(', ')}`
                         : 'No PII tokens found'}
                     </span>
                   </div>
-                  <p className="mt-1.5 rounded-md border border-slate-200 bg-[#F4F7FA] p-3 text-xs leading-relaxed text-[#263746] dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200">
+                  <p className="mt-1.5 rounded-lg border border-[#E2DDD2] bg-[#FAF8F3] p-3 text-xs leading-relaxed text-[#0F172A] dark:border-[#1D3250] dark:bg-[#091322] dark:text-slate-200">
                     {analysis.redactedText}
                   </p>
                 </div>
 
-                <div className="border-t border-slate-200 pt-4 dark:border-slate-800">
-                  <div className="text-xs font-semibold text-[#153653] dark:text-slate-100">
+                <div className="border-t border-[#E2DDD2] pt-4 dark:border-[#1D3250]">
+                  <div className="text-xs font-bold text-[#0B2545] dark:text-slate-100">
                     2. Taxonomy &amp; Service Standard Mapping
                   </div>
                   <dl className="mt-2.5 grid grid-cols-1 gap-3 text-xs sm:grid-cols-2">
                     <div>
-                      <dt className="text-[#667987] dark:text-slate-400">Detected Language</dt>
-                      <dd className="mt-0.5 font-medium text-[#263746] dark:text-slate-100">
+                      <dt className="text-[#475569] dark:text-slate-400">Detected Language</dt>
+                      <dd className="mt-0.5 font-semibold text-[#0F172A] dark:text-slate-100">
                         {analysis.languageDetected}
                       </dd>
                     </div>
                     <div>
-                      <dt className="text-[#667987] dark:text-slate-400">Line Department</dt>
-                      <dd className="mt-0.5 font-medium text-[#263746] dark:text-slate-100">
+                      <dt className="text-[#475569] dark:text-slate-400">Line Department</dt>
+                      <dd className="mt-0.5 font-semibold text-[#0F172A] dark:text-slate-100">
                         {analysis.department}
                       </dd>
                     </div>
                     <div className="sm:col-span-2">
-                      <dt className="text-[#667987] dark:text-slate-400">Taxonomy Category</dt>
-                      <dd className="mt-0.5 font-medium text-[#263746] dark:text-slate-100">
+                      <dt className="text-[#475569] dark:text-slate-400">Taxonomy Category</dt>
+                      <dd className="mt-0.5 font-semibold text-[#0F172A] dark:text-slate-100">
                         {analysis.taxonomyCategory}
                       </dd>
                     </div>
                     <div className="sm:col-span-2">
-                      <dt className="text-[#667987] dark:text-slate-400">Service Standard Reference</dt>
-                      <dd className="mt-0.5 font-medium text-[#263746] dark:text-slate-200">
+                      <dt className="text-[#475569] dark:text-slate-400">Service Standard Reference</dt>
+                      <dd className="mt-0.5 font-semibold text-[#0F172A] dark:text-slate-200">
                         {analysis.serviceStandard}
                       </dd>
                     </div>
                   </dl>
-
-                  <div className="mt-3 space-y-1.5 border-t border-slate-100 pt-3 text-xs dark:border-slate-800">
-                    <div>
-                      <span className="font-medium text-[#263746] dark:text-slate-200">
-                        English Summary:{' '}
-                      </span>
-                      <span className="text-[#667987] dark:text-slate-400">
-                        {analysis.normalizedEnglishSummary}
-                      </span>
-                    </div>
-                    <div>
-                      <span className="font-medium text-[#263746] dark:text-slate-200">
-                        हिन्दी सारांश:{' '}
-                      </span>
-                      <span className="text-[#667987] dark:text-slate-400">
-                        {analysis.normalizedHindiSummary}
-                      </span>
-                    </div>
-                  </div>
                 </div>
 
-                <div className="border-t border-slate-200 pt-4 dark:border-slate-800">
+                <div className="border-t border-[#E2DDD2] pt-4 dark:border-[#1D3250]">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-xs font-semibold text-[#153653] dark:text-slate-100">
+                    <span className="text-xs font-bold text-[#0B2545] dark:text-slate-100">
                       3. Near-Duplicate &amp; Root-Cause Cluster Match
                     </span>
-                    <span className="font-mono text-xs font-semibold text-[#D99A2B]">
+                    <span className="font-mono text-xs font-bold text-[#B45309] dark:text-amber-300">
                       {analysis.duplicateLikelihood}
                     </span>
                   </div>
-                  <p className="mt-2 text-xs font-medium text-[#263746] dark:text-slate-200">
+                  <p className="mt-2 text-xs font-semibold text-[#0F172A] dark:text-slate-200">
                     {analysis.matchedClusterTitle
                       ? `Matched Active Cluster: ${analysis.matchedClusterTitle}`
                       : 'Novel Emerging Pattern (No Exact Active Cluster Match)'}
                   </p>
-                  <p className="mt-1 text-xs leading-relaxed text-[#667987] dark:text-slate-400">
-                    {analysis.repeatRiskReason}
-                  </p>
-                  <p className="mt-2 text-xs leading-relaxed text-[#263746] dark:text-slate-300">
-                    <span className="font-medium text-[#153653] dark:text-white">
-                      Root-Cause Hypothesis:{' '}
-                    </span>
+                  <p className="mt-1 text-xs leading-relaxed text-[#475569] dark:text-slate-400">
                     {analysis.rootCauseHypothesis}
-                  </p>
-                  <p className="mt-1.5 text-xs leading-relaxed text-[#667987] dark:text-slate-400">
-                    <span className="font-medium text-[#263746] dark:text-slate-300">
-                      Explainable Rationale:{' '}
-                    </span>
-                    {analysis.confidenceRationale}
                   </p>
                 </div>
 
-                <div className="border-t border-slate-200 pt-4 dark:border-slate-800">
-                  <div className="text-xs font-semibold text-[#153653] dark:text-slate-100">
+                <div className="border-t border-[#E2DDD2] pt-4 dark:border-[#1D3250]">
+                  <div className="text-xs font-bold text-[#0B2545] dark:text-slate-100">
                     4. Recommended Preventive Action (Advisory Only)
                   </div>
-                  <p className="mt-1.5 text-xs leading-relaxed text-[#263746] dark:text-slate-300">
+                  <p className="mt-1.5 text-xs leading-relaxed text-[#0F172A] dark:text-slate-300">
                     {analysis.recommendedPreventiveAction}
                   </p>
 
                   {commitSuccessMsg && (
-                    <div className="mt-3 flex items-center gap-2 rounded-md border border-[#287A59]/40 bg-emerald-50 px-3 py-2 text-xs font-medium text-[#287A59] dark:bg-emerald-950/30 dark:text-emerald-300">
+                    <div className="mt-3 flex items-center gap-2 rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-2 text-xs font-semibold text-[#15803D]">
                       <CheckCircle2 className="h-4 w-4 shrink-0" />
                       <span>{commitSuccessMsg}</span>
                     </div>
@@ -913,7 +980,7 @@ export const IntakeView: React.FC<IntakeViewProps> = ({
                       type="button"
                       disabled={isCommitting}
                       onClick={handleCommit}
-                      className="inline-flex items-center gap-1.5 rounded-md bg-[#153653] px-4 py-2 text-xs font-medium text-white transition-colors hover:bg-[#176B87] disabled:opacity-60"
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-[#0B2545] px-4 py-2 text-xs font-bold text-white transition-colors hover:bg-[#13315C] disabled:opacity-60"
                     >
                       {isCommitting && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
                       <span>Confirm &amp; Log to Pilot Queue</span>

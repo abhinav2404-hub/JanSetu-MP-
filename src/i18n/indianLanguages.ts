@@ -85,8 +85,10 @@ export interface UiDictionary {
   localMapBtn: string;
   commonIssuesBtn: string;
   navOverview: string;
+  navGrievances: string;
   navRecords: string;
   navClusters: string;
+  navPredictions: string;
   navDistricts: string;
   nav3DGraphs: string;
   navAiInsights: string;
@@ -140,9 +142,11 @@ const EN_BASE: UiDictionary = {
   localMapBtn: 'Check Local Map',
   commonIssuesBtn: 'Common Area Fixes',
   navOverview: 'Overview',
-  navRecords: 'Grievance Records',
-  navClusters: 'Issue Groups',
-  navDistricts: 'District View',
+  navGrievances: 'Grievance Intelligence',
+  navRecords: 'Department Metrics',
+  navClusters: 'Root Cause & AI Recs',
+  navPredictions: 'Predictive Engine',
+  navDistricts: 'District Intelligence Map',
   nav3DGraphs: '3D Graphs Studio',
   navAiInsights: 'AI Insights',
   navAlerts: 'Alert Review',
@@ -197,8 +201,10 @@ const TRANSLATIONS: Record<IndianLanguageCode, Partial<UiDictionary>> = {
     localMapBtn: 'अपना क्षेत्र देखें',
     commonIssuesBtn: 'क्षेत्र के मुख्य सुधार',
     navOverview: 'मुख्य पृष्ठ',
-    navRecords: 'शिकायत रिकॉर्ड',
-    navClusters: 'मुख्य समस्या समूह',
+    navGrievances: 'शिकायत बुद्धिमत्ता',
+    navRecords: 'विभागीय प्रदर्शन',
+    navClusters: 'मूल कारण और AI सुझाव',
+    navPredictions: 'पूर्वानुमान इंजन',
     navDistricts: 'जिला मानचित्र',
     nav3DGraphs: '3D ग्राफ़ स्टूडियो',
     navAiInsights: 'AI विश्लेषण',

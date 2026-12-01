@@ -6,31 +6,42 @@
   --font-sans: "Public Sans", "Noto Sans Devanagari", "Noto Sans", system-ui, -apple-system, sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
 
-  --color-gov-navy: #0F353A;
-  --color-gov-blue: #1B6B46;
-  --color-gov-bg: #F7F5EE;
-  --color-gov-text: #142A2E;
-  --color-gov-muted: #5A6E72;
-  --color-gov-attention: #D9823B;
-  --color-gov-critical: #B54747;
-  --color-gov-positive: #1B6B46;
+  --color-gov-navy: #0B2545;
+  --color-gov-blue: #13315C;
+  --color-gov-saffron: #D97706;
+  --color-gov-green: #15803D;
+  --color-gov-bg: #FAF8F3;
+  --color-gov-text: #0F172A;
+  --color-gov-muted: #475569;
+  --color-gov-attention: #B45309;
+  --color-gov-critical: #B91C1C;
+  --color-gov-positive: #15803D;
 }
 
 @layer base {
   body {
     font-family: var(--font-sans);
-    background-color: #F7F5EE;
-    color: #142A2E;
+    background-color: #FAF8F3;
+    color: #0F172A;
   }
 
   .dark body {
-    background-color: #081518;
-    color: #E6EFEF;
+    background-color: #091322;
+    color: #E2E8F0;
   }
 
   h1, h2, h3, h4 {
     font-family: var(--font-display);
     text-wrap: balance;
+  }
+
+  button:focus-visible,
+  a:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible {
+    outline: 2px solid #D97706;
+    outline-offset: 2px;
   }
 }
 
@@ -38,42 +49,45 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Cohesive JanSetu MP Design System Surfaces */
+/* Official JanSetu MP Government Surface System — Flat Ivory & White, Crisp Navy Borders */
 .civic-card {
-  background: linear-gradient(148deg, #ffffff 0%, #fcfbf7 58%, #f1f5f2 100%);
-  border: 1px solid #e5e0d5;
-  box-shadow: 0 1px 3px rgba(15, 53, 58, 0.04), 0 8px 24px -16px rgba(15, 53, 58, 0.08);
-  transition: transform 180ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 180ms cubic-bezier(0.16, 1, 0.3, 1), border-color 180ms ease;
+  background-color: #FFFFFF;
+  border: 1px solid #E2DDD2;
+  box-shadow: 0 1px 2px rgba(11, 37, 69, 0.04);
+  transition: border-color 160ms ease, box-shadow 160ms ease;
 }
 
 .dark .civic-card {
-  background: linear-gradient(148deg, #102428 0%, #0d1e22 60%, #09171a 100%);
-  border-color: #1e3b42;
-  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.25);
+  background-color: #0F1D32;
+  border-color: #1D3250;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
 }
 
 .civic-toolbar-glass {
-  background: rgba(255, 255, 255, 0.76);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  border: 1px solid rgba(229, 224, 213, 0.9);
-  box-shadow: 0 4px 20px -10px rgba(15, 53, 58, 0.09);
+  background-color: #FFFFFF;
+  border: 1px solid #E2DDD2;
+  box-shadow: 0 1px 3px rgba(11, 37, 69, 0.05);
 }
 
 .dark .civic-toolbar-glass {
-  background: rgba(13, 33, 38, 0.78);
-  border-color: rgba(34, 68, 76, 0.85);
-  box-shadow: 0 4px 24px -10px rgba(0, 0, 0, 0.45);
+  background-color: #0F1D32;
+  border-color: #1D3250;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.38);
 }
 
 .civic-callout-warm {
-  background: linear-gradient(145deg, #faf4e6 0%, #f4ebd7 100%);
-  border: 1px solid #e7d8ba;
+  background-color: #FAF8F3;
+  border: 1px solid #E5DEC9;
 }
 
 .dark .civic-callout-warm {
-  background: linear-gradient(145deg, #162925 0%, #10201d 100%);
-  border-color: #29463c;
+  background-color: #13253F;
+  border-color: #243C61;
+}
+
+/* Official subtle Indian tricolour accent bar for government header cues */
+.gov-tricolor-strip {
+  background: linear-gradient(90deg, #D97706 0%, #D97706 33.3%, #FFFFFF 33.3%, #FFFFFF 66.6%, #15803D 66.6%, #15803D 100%);
 }
 
 @media print {
@@ -87,7 +101,7 @@
     padding: 0 !important;
   }
   body {
-    background: #ffffff !important;
-    color: #111827 !important;
+    background: #FFFFFF !important;
+    color: #0F172A !important;
   }
 }

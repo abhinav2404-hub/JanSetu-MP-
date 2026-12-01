@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
 import { APIProvider } from '@vis.gl/react-google-maps';
 import { Loader2, RefreshCw, ShieldAlert } from 'lucide-react';
-import { motion, AnimatePresence } from 'framer-motion';
 import type {
   AiModelRecord,
   AlertLifecycleStatus,
   AnalyticsContract,
+  DataEnvironmentMode,
+  EnvironmentStatePayload,
   ExportJobRecord,
   GovernanceAlertRecord,
   IngestionBatchRecord,
@@ -17,6 +18,7 @@ import type {
   PermissionCode,
   PilotStatePayload,
   PreventiveInterventionRecord,
+  PriorityLevel,
   ReviewDecision,
   RoleCode,
   RoleDefinition,
@@ -26,8 +28,10 @@ import type {
 import { Sidebar } from './components/Sidebar';
 import { TopBar } from './components/TopBar';
 import { OverviewView } from './components/OverviewView';
+import { GrievanceIntelligenceView } from './components/GrievanceIntelligenceView';
 import { AnalyticsView } from './components/AnalyticsView';
 import { ClustersView } from './components/ClustersView';
+import { PredictionsView } from './components/PredictionsView';
 import { GeospatialView } from './components/GeospatialView';
 import { ThreeSceneView } from './components/ThreeSceneView';
 import { AlertsView, InterventionsView, OutcomesView } from './components/OperationsViews';
@@ -38,6 +42,10 @@ import { AdminView, ReportsView } from './components/ReportsAndAdminViews';
 import { AuthPortalView } from './components/AuthPortalViews';
 import { GovernanceView } from './components/GovernanceView';
 import { LoginGateView } from './components/LoginGateView';
+import {
+  EnvironmentControlModal,
+  JudgeGuidedDemoModal,
+} from './components/GuidedDemoModal';
 import { LanguageProvider } from './components/LanguageProvider';
 import { FirebaseProvider, useFirebaseAuth } from './components/FirebaseProvider';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -110,9 +118,11 @@ function PilotWorkspace({
   themeMode: 'light' | 'dark' | 'system';
   onChangeThemeMode: (mode: 'light' | 'dark' | 'system') => void;
 }) {
-  const { user, signInWithGoogle, getFreshIdToken } = useFirebaseAuth();
+  const { user, authError, signInWithGoogle, getFreshIdToken } = useFirebaseAuth();
 
   const [pilotState, setPilotState] = useState<PilotStatePayload | null>(null);
+  const [environmentState, setEnvironmentState] =
+    useState<EnvironmentStatePayload | null>(null);
   const [roles, setRoles] = useState<RoleDefinition[]>([]);
   const [alerts, setAlerts] = useState<GovernanceAlertRecord[]>([]);
   const [interventions, setInterventions] = useState<PreventiveInterventionRecord[]>([]);
@@ -137,6 +147,8 @@ function PilotWorkspace({
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [hasEnteredPortal, setHasEnteredPortal] = useState<boolean>(false);
   const [previewLabel, setPreviewLabel] = useState<string | null>(null);
+  const [guidedDemoOpen, setGuidedDemoOpen] = useState<boolean>(false);
+  const [envModalOpen, setEnvModalOpen] = useState<boolean>(false);
 
   useEffect(() => {
     const onQuota = () => setQuotaExceeded(true);
@@ -153,6 +165,7 @@ function PilotWorkspace({
     try {
       const [
         pilotRes,
+        envRes,
         suiteRes,
         rolesRes,
         alertsRes,
@@ -165,6 +178,7 @@ function PilotWorkspace({
         settingsRes,
       ] = await Promise.all([
         fetch('/api/pilot/state'),
+        fetch('/api/v1/environment'),
         fetch('/api/v1/analytics/suite'),
         fetch('/api/v1/roles'),
         fetch('/api/v1/alerts'),
@@ -183,6 +197,7 @@ function PilotWorkspace({
 
       const [
         pilotData,
+        envData,
         suiteData,
         rolesData,
         alertsData,
@@ -195,6 +210,7 @@ function PilotWorkspace({
         settingsData,
       ] = await Promise.all([
         pilotRes.json(),
+        envRes.ok ? envRes.json() : null,
         suiteRes.ok ? suiteRes.json() : {},
         rolesRes.ok ? rolesRes.json() : { roles: [] },
         alertsRes.ok ? alertsRes.json() : { alerts: [] },
@@ -208,6 +224,7 @@ function PilotWorkspace({
       ]);
 
       setPilotState(pilotData);
+      if (envData) setEnvironmentState(envData);
       setSuiteContracts(suiteData);
       setRoles(rolesData.roles ?? []);
       setAlerts(alertsData.alerts ?? []);
@@ -255,12 +272,19 @@ function PilotWorkspace({
 
   const authorizedPost = useCallback(
     async (url: string, body: Record<string, unknown>) => {
-      if (!user) {
-        await signInWithGoogle();
-      }
-      const token = await getFreshIdToken();
+      let token = await getFreshIdToken();
       if (!token) {
-        throw new Error('Officer sign-in is required to save changes.');
+        const signedUser = user ?? (await signInWithGoogle());
+        if (signedUser) {
+          token = await getFreshIdToken();
+        }
+      }
+      if (!token) {
+        const msg =
+          authError ||
+          'Officer Google sign-in is required to persist changes. Please allow sign-in popups and retry.';
+        setAccessDeniedMsg(msg);
+        throw new Error(msg);
       }
       const res = await fetch(url, {
         method: 'POST',
@@ -282,7 +306,7 @@ function PilotWorkspace({
       }
       return data;
     },
-    [activeRoleCode, activeRoleLabel, getFreshIdToken, signInWithGoogle, user]
+    [activeRoleCode, activeRoleLabel, authError, getFreshIdToken, signInWithGoogle, user]
   );
 
   const handleInspectCluster = (clusterId: string) => {
@@ -299,6 +323,19 @@ function PilotWorkspace({
       decision,
       officerFeedbackNote,
     });
+    setPilotState(data);
+  };
+
+  const handleOverrideClassification = async (
+    clusterId: string,
+    payload: {
+      department: string;
+      taxonomyCategory: string;
+      rootCauseHypothesis: string;
+      reason: string;
+    }
+  ) => {
+    const data = await authorizedPost(`/api/clusters/${clusterId}/override`, payload);
     setPilotState(data);
   };
 
@@ -324,6 +361,22 @@ function PilotWorkspace({
     setPilotState(data.state);
   };
 
+  const handleCreateIntervention = async (payload: {
+    clusterId: string;
+    department: string;
+    district: string;
+    responsibleOfficer: string;
+    priority: PriorityLevel;
+    title: string;
+    proposedAction: string;
+    verificationRequirements: string;
+    expectedOutcome: string;
+  }) => {
+    const data = await authorizedPost('/api/v1/interventions', payload);
+    setInterventions(data.interventions);
+    await refreshAnalyticsAndAudit();
+  };
+
   const handleCommitGrievance = async (
     analysis: NlpAnalysisResult,
     district: string,
@@ -338,12 +391,41 @@ function PilotWorkspace({
   };
 
   const refreshAnalyticsAndAudit = async () => {
-    const [suiteRes, pilotRes] = await Promise.all([
+    const [suiteRes, pilotRes, envRes] = await Promise.all([
       fetch('/api/v1/analytics/suite'),
       fetch('/api/pilot/state'),
+      fetch('/api/v1/environment'),
     ]);
     if (suiteRes.ok) setSuiteContracts(await suiteRes.json());
     if (pilotRes.ok) setPilotState(await pilotRes.json());
+    if (envRes.ok) setEnvironmentState(await envRes.json());
+  };
+
+  const handleSwitchEnvironment = async (
+    mode: DataEnvironmentMode,
+    batchId?: string
+  ) => {
+    const data = await authorizedPost('/api/v1/environment', {
+      mode,
+      activeBatchId: batchId,
+    });
+    const nextEnv = data.environment ?? (data.mode ? data : null);
+    if (nextEnv) setEnvironmentState(nextEnv);
+    if (data.state) setPilotState(data.state);
+    await refreshAnalyticsAndAudit();
+  };
+
+  const handleResetDemo = async () => {
+    try {
+      const data = await authorizedPost('/api/v1/demo/reset', {});
+      setAccessDeniedMsg(null);
+      if (data.environment) setEnvironmentState(data.environment);
+      await fetchAllWorkspaceData();
+    } catch (err) {
+      setAccessDeniedMsg(
+        err instanceof Error ? err.message : 'Sign in required to reset demo state.'
+      );
+    }
   };
 
   const pendingClusterCount =
@@ -352,46 +434,32 @@ function PilotWorkspace({
   const departments = Array.from(
     new Set((pilotState?.departmentSignals ?? []).map((d) => d.department))
   );
+  const districtNames = (pilotState?.districts ?? []).map((d) => d.name);
 
   const openAlerts = alerts.filter((a) => !a.status.startsWith('closed'));
 
   if (!hasEnteredPortal) {
     return (
-      <AnimatePresence mode="wait">
-        <motion.div
-          key="login-gate-view"
-          initial={{ opacity: 0, y: 14 }}
-          animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: -14 }}
-          transition={{ duration: 0.35, ease: 'easeOut' }}
-          className="min-h-screen w-full"
-        >
-          <LoginGateView
-            roles={roles}
-            activeRoleCode={activeRoleCode}
-            onChangeRoleCode={onChangeRoleCode}
-            onEnterPortal={(note) => {
-              if (note) setPreviewLabel(note);
-              setHasEnteredPortal(true);
-            }}
-            themeMode={themeMode}
-            onChangeThemeMode={onChangeThemeMode}
-          />
-        </motion.div>
-      </AnimatePresence>
+      <div className="min-h-screen w-full">
+        <LoginGateView
+          roles={roles}
+          activeRoleCode={activeRoleCode}
+          onChangeRoleCode={onChangeRoleCode}
+          onEnterPortal={(note) => {
+            if (note) setPreviewLabel(note);
+            setHasEnteredPortal(true);
+          }}
+          themeMode={themeMode}
+          onChangeThemeMode={onChangeThemeMode}
+        />
+      </div>
     );
   }
 
   return (
-    <motion.div
-      key="main-dashboard-container"
-      initial={{ opacity: 0, scale: 0.995 }}
-      animate={{ opacity: 1, scale: 1 }}
-      transition={{ duration: 0.35, ease: 'easeOut' }}
-      className="flex min-h-screen flex-col bg-[#F7F5EE] text-[#142A2E] dark:bg-[#081518] dark:text-slate-100"
-    >
+    <div className="flex min-h-screen flex-col bg-[#FAF8F3] text-[#0F172A] dark:bg-[#091322] dark:text-slate-100">
       {quotaExceeded && (
-        <div className="sticky top-0 z-50 border-b border-amber-200 bg-amber-50 px-4 py-2.5 text-center text-xs text-amber-900 shadow-sm md:text-sm">
+        <div className="sticky top-0 z-50 border-b border-amber-200 bg-amber-50 px-4 py-2.5 text-center text-xs text-amber-900 md:text-sm">
           <span>
             Google Maps Platform quota reached. If you are the app owner, visit{' '}
             <a
@@ -407,32 +475,55 @@ function PilotWorkspace({
         </div>
       )}
 
-      {accessDeniedMsg && (
-        <div className="sticky top-0 z-40 flex items-center justify-between gap-3 border-b border-[#B54747]/40 bg-red-50 px-4 py-2.5 text-xs text-[#B54747] dark:bg-red-950/80 dark:text-rose-200">
-          <span className="flex items-center gap-2 font-medium">
+      {(accessDeniedMsg || authError) && (
+        <div className="sticky top-0 z-40 flex items-center justify-between gap-3 border-b border-red-300 bg-red-50 px-4 py-2.5 text-xs text-[#B91C1C] dark:bg-red-950/80 dark:text-rose-200">
+          <span className="flex items-center gap-2 font-semibold">
             <ShieldAlert className="h-4 w-4 shrink-0" />
-            {accessDeniedMsg}
+            {accessDeniedMsg || authError}
           </span>
-          <button
-            type="button"
-            onClick={() => setAccessDeniedMsg(null)}
-            className="rounded border border-[#B54747]/30 px-2 py-0.5 text-[11px] font-semibold"
-          >
-            Dismiss
-          </button>
+          {accessDeniedMsg && (
+            <button
+              type="button"
+              onClick={() => setAccessDeniedMsg(null)}
+              className="rounded border border-red-300 px-2 py-0.5 text-[11px] font-bold"
+            >
+              Dismiss
+            </button>
+          )}
         </div>
       )}
 
-      {/* Full-Width Top Navigation Bar matching Screenshot */}
       <TopBar
         activeView={activeView}
         openAlerts={openAlerts}
         previewLabel={previewLabel}
+        environmentState={environmentState}
         onSelectView={setActiveView}
         onOpenMobileMenu={() => setIsMobileMenuOpen(true)}
         onReturnToGate={() => setHasEnteredPortal(false)}
+        onOpenGuidedDemo={() => setGuidedDemoOpen(true)}
+        onOpenEnvironmentModal={() => setEnvModalOpen(true)}
+        onResetDemo={handleResetDemo}
         themeMode={themeMode}
         onChangeThemeMode={onChangeThemeMode}
+      />
+
+      <JudgeGuidedDemoModal
+        open={guidedDemoOpen}
+        onClose={() => setGuidedDemoOpen(false)}
+        onNavigate={(view, clusterId) => {
+          if (clusterId) setSelectedClusterId(clusterId);
+          setActiveView(view);
+        }}
+      />
+
+      <EnvironmentControlModal
+        open={envModalOpen}
+        environmentState={environmentState}
+        onClose={() => setEnvModalOpen(false)}
+        onSwitchMode={handleSwitchEnvironment}
+        onResetDemo={handleResetDemo}
+        onOpenDataLab={() => setActiveView('intake')}
       />
 
       <div className="flex min-w-0 flex-1">
@@ -451,19 +542,19 @@ function PilotWorkspace({
         <div className="flex min-w-0 flex-1 flex-col">
           <main className="mx-auto w-full max-w-[1440px] flex-1 px-5 py-7 sm:px-8 lg:px-10 lg:py-8">
             {loading && !pilotState ? (
-              <div className="civic-card flex flex-col items-center justify-center rounded-2xl py-20">
-                <Loader2 className="h-6 w-6 animate-spin text-[#176B87]" />
-                <p className="mt-3 text-sm font-medium text-[#153653] dark:text-slate-200">
+              <div className="civic-card flex flex-col items-center justify-center rounded-xl py-20">
+                <Loader2 className="h-6 w-6 animate-spin text-[#0B2545] dark:text-amber-300" />
+                <p className="mt-3 text-sm font-semibold text-[#0B2545] dark:text-slate-200">
                   Loading JanSetu MP preventive governance intelligence...
                 </p>
               </div>
             ) : loadError && !pilotState ? (
-              <div className="rounded-lg border border-[#B54747]/40 bg-white p-8 text-center dark:bg-[#121D2D]">
-                <p className="text-sm font-semibold text-[#B54747]">{loadError}</p>
+              <div className="rounded-xl border border-red-300 bg-white p-8 text-center dark:bg-[#0F1D32]">
+                <p className="text-sm font-semibold text-[#B91C1C]">{loadError}</p>
                 <button
                   type="button"
                   onClick={() => void fetchAllWorkspaceData()}
-                  className="mt-4 inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-4 py-2 text-xs font-medium text-[#263746] hover:bg-slate-50"
+                  className="mt-4 inline-flex items-center gap-1.5 rounded-lg border border-[#CBD5E1] bg-white px-4 py-2 text-xs font-bold text-[#0B2545] hover:bg-[#FAF8F3]"
                 >
                   <RefreshCw className="h-3.5 w-3.5" />
                   <span>Retry</span>
@@ -480,7 +571,20 @@ function PilotWorkspace({
                     alerts={alerts}
                     interventions={interventions}
                     auditLog={pilotState.auditLog}
+                    dataMode={environmentState?.mode ?? pilotState.dataMode}
+                    activeDatasetLabel={
+                      environmentState?.activeDataset?.sourceName ??
+                      pilotState.activeDatasetLabel
+                    }
                     onNavigateView={setActiveView}
+                    onInspectCluster={handleInspectCluster}
+                  />
+                )}
+
+                {activeView === 'grievances' && (
+                  <GrievanceIntelligenceView
+                    districts={districtNames}
+                    departments={departments}
                     onInspectCluster={handleInspectCluster}
                   />
                 )}
@@ -505,6 +609,15 @@ function PilotWorkspace({
                     onSubmitReview={handleSubmitReview}
                     onUpdateInterventionStatus={handleUpdateInterventionStatus}
                     onGenerateBrief={handleGenerateBrief}
+                    onOverrideClassification={handleOverrideClassification}
+                    onCreateInterventionFromCluster={handleCreateIntervention}
+                  />
+                )}
+
+                {activeView === 'predictions' && (
+                  <PredictionsView
+                    districts={districtNames}
+                    departments={departments}
                   />
                 )}
 
@@ -522,6 +635,7 @@ function PilotWorkspace({
                     districts={pilotState.districts}
                     clusters={pilotState.clusters}
                     departmentSignals={pilotState.departmentSignals}
+                    dataMode={environmentState?.mode ?? pilotState.dataMode}
                     onInspectCluster={handleInspectCluster}
                   />
                 )}
@@ -549,6 +663,9 @@ function PilotWorkspace({
                 {activeView === 'interventions' && (
                   <InterventionsView
                     interventions={interventions}
+                    clusters={pilotState.clusters}
+                    districts={districtNames}
+                    departments={departments}
                     funnelContract={suiteContracts.interventionFunnel}
                     onTransitionIntervention={async (params) => {
                       const data = await authorizedPost(
@@ -561,11 +678,15 @@ function PilotWorkspace({
                             | InterventionMilestone[]
                             | undefined,
                           actualOutcome: params.actualOutcome,
+                          progressNote: params.progressNote,
+                          supervisorReviewedBy: params.supervisorReviewedBy,
+                          supportingDocument: params.supportingDocument,
                         }
                       );
                       setInterventions(data.interventions);
                       await refreshAnalyticsAndAudit();
                     }}
+                    onCreateIntervention={handleCreateIntervention}
                   />
                 )}
 
@@ -695,7 +816,7 @@ function PilotWorkspace({
           </main>
         </div>
       </div>
-    </motion.div>
+    </div>
   );
 }
 

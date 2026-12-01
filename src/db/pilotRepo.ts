@@ -4,15 +4,20 @@ import {
   INITIAL_CLUSTERS,
   INITIAL_DEPARTMENT_SIGNALS,
   INITIAL_DISTRICTS,
+  INITIAL_GRIEVANCES,
   INITIAL_TREND_ALERTS,
 } from '../data/mpPilotData.ts';
 import type {
   AuditEntry,
+  DataEnvironmentMode,
   DeidentifiedSample,
+  EnvironmentStatePayload,
+  GrievanceRecord,
   InterventionStatus,
   NlpAnalysisResult,
   PilotStatePayload,
   PilotSummaryMetrics,
+  RealDatasetMeta,
   ReviewDecision,
   RootCauseCluster,
 } from '../types/grievance.ts';
@@ -48,6 +53,7 @@ function mapSampleRow(s: SampleRow): DeidentifiedSample {
 }
 
 function mapClusterRow(c: ClusterRow, samples: DeidentifiedSample[]): RootCauseCluster {
+  const seedFallback = INITIAL_CLUSTERS.find((ic) => ic.id === c.id);
   return {
     id: c.id,
     clusterCode: c.clusterCode,
@@ -63,14 +69,25 @@ function mapClusterRow(c: ClusterRow, samples: DeidentifiedSample[]): RootCauseC
     paperClosureRatePct: c.paperClosureRatePct,
     avgTimeToIdentifyDays: c.avgTimeToIdentifyDays,
     severity: c.severity,
+    confidenceScore: c.confidenceScore ?? seedFallback?.confidenceScore ?? 0.85,
     rootCauseHypothesis: c.rootCauseHypothesis,
+    alternativeExplanations:
+      Array.isArray(c.alternativeExplanations) && c.alternativeExplanations.length > 0
+        ? c.alternativeExplanations
+        : (seedFallback?.alternativeExplanations ?? []),
     explainableSignals: c.explainableSignals,
     recommendedIntervention: c.recommendedIntervention,
+    suggestedPriority: c.suggestedPriority ?? seedFallback?.suggestedPriority ?? 'high',
+    verificationRequirements:
+      c.verificationRequirements ||
+      seedFallback?.verificationRequirements ||
+      'Field inspection log & 14-day repeat rate check.',
     samples,
     reviewDecision: c.reviewDecision,
     officerFeedbackNote: c.officerFeedbackNote,
     reviewedBy: c.reviewedBy ?? undefined,
     reviewedAt: c.reviewedAt ?? undefined,
+    overriddenClassification: c.overriddenClassification ?? undefined,
     intervention: c.interventionData,
     aiPreventiveMemo: c.aiPreventiveMemo ?? undefined,
   };
@@ -101,15 +118,23 @@ const memPilot = {
   seeded: false,
   districts: [] as PilotStatePayload['districts'],
   clusters: [] as RootCauseCluster[],
+  grievances: [] as GrievanceRecord[],
   auditLog: [] as AuditEntry[],
   chatByUid: new Map<string, InMemoryChatRow[]>(),
   nextChatId: 1,
+  dataMode: 'demo' as DataEnvironmentMode,
+  activeRealDataset: null as RealDatasetMeta | null,
+  availableRealDatasets: [] as RealDatasetMeta[],
+  realGrievancesByBatch: new Map<string, GrievanceRecord[]>(),
+  lastSwitchedBy: 'System Default',
+  lastSwitchedAt: '2026-11-30 08:00 UTC',
 };
 
 function ensureMemoryPilotSeeded(): void {
   if (memPilot.seeded) return;
   memPilot.districts = structuredClone(INITIAL_DISTRICTS);
   memPilot.clusters = structuredClone(INITIAL_CLUSTERS);
+  memPilot.grievances = structuredClone(INITIAL_GRIEVANCES);
   memPilot.auditLog = structuredClone(INITIAL_AUDIT_LOG);
   memPilot.seeded = true;
 }
@@ -123,6 +148,11 @@ function buildMemoryPilotState(): PilotStatePayload {
     trendAlerts: INITIAL_TREND_ALERTS,
     auditLog: structuredClone(memPilot.auditLog),
     metrics: computeSummaryMetrics(memPilot.districts, memPilot.clusters),
+    dataMode: memPilot.dataMode,
+    activeDatasetLabel:
+      memPilot.dataMode === 'real' && memPilot.activeRealDataset
+        ? `${memPilot.activeRealDataset.sourceName} (${memPilot.activeRealDataset.dataPeriod})`
+        : 'Synthetic MP 5-District Pilot Warehouse (DEMO MODE)',
   };
 }
 
@@ -167,13 +197,18 @@ export async function ensurePilotSeeded(): Promise<void> {
           paperClosureRatePct: c.paperClosureRatePct,
           avgTimeToIdentifyDays: c.avgTimeToIdentifyDays,
           severity: c.severity,
+          confidenceScore: c.confidenceScore,
           rootCauseHypothesis: c.rootCauseHypothesis,
+          alternativeExplanations: c.alternativeExplanations,
           explainableSignals: c.explainableSignals,
           recommendedIntervention: c.recommendedIntervention,
+          suggestedPriority: c.suggestedPriority,
+          verificationRequirements: c.verificationRequirements,
           reviewDecision: c.reviewDecision,
           officerFeedbackNote: c.officerFeedbackNote,
           reviewedBy: c.reviewedBy ?? null,
           reviewedAt: c.reviewedAt ?? null,
+          overriddenClassification: c.overriddenClassification ?? null,
           aiPreventiveMemo: c.aiPreventiveMemo ?? null,
           interventionData: c.intervention,
           sortOrder: idx + 1,
@@ -387,6 +422,11 @@ export async function loadPilotStateFromDb(): Promise<PilotStatePayload> {
       trendAlerts: INITIAL_TREND_ALERTS,
       auditLog,
       metrics: computeSummaryMetrics(districts, clusters),
+      dataMode: memPilot.dataMode,
+      activeDatasetLabel:
+        memPilot.dataMode === 'real' && memPilot.activeRealDataset
+          ? `${memPilot.activeRealDataset.sourceName} (${memPilot.activeRealDataset.dataPeriod})`
+          : 'Synthetic MP 5-District Pilot Warehouse (DEMO MODE)',
     };
   } catch (error) {
     console.error('Database loadPilotState failed:', error);
@@ -702,12 +742,22 @@ export async function commitAnalyzedGrievanceInDb(params: {
         paperClosureRatePct: 85.0,
         avgTimeToIdentifyDays: 1.5,
         severity: 'emerging_spike',
+        confidenceScore: 0.78,
         rootCauseHypothesis: params.analysis.rootCauseHypothesis,
+        alternativeExplanations: [
+          {
+            hypothesis: 'Localized procedural backlog requiring block-level verification',
+            likelihoodPct: 28,
+            reason: 'Initial single-intake pattern; verify against block field log.',
+          },
+        ],
         explainableSignals: [
           params.analysis.confidenceRationale,
           params.analysis.repeatRiskReason,
         ],
         recommendedIntervention: params.analysis.recommendedPreventiveAction,
+        suggestedPriority: 'high',
+        verificationRequirements: 'Block supervisor verification & 14-day follow-up review.',
         samples: [
           {
             ticketId,
@@ -991,3 +1041,279 @@ export async function clearChatHistoryInDb(userUid: string) {
     throw new Error('Failed to clear chat history.', { cause: error });
   }
 }
+
+export async function overrideClusterClassificationInDb(params: {
+  clusterId: string;
+  department: string;
+  taxonomyCategory: string;
+  rootCauseHypothesis: string;
+  reason: string;
+  actorRole: string;
+  actorUid?: string;
+}): Promise<PilotStatePayload | null> {
+  const overrideRecord = {
+    department: params.department.trim(),
+    taxonomyCategory: params.taxonomyCategory.trim(),
+    rootCauseHypothesis: params.rootCauseHypothesis.trim(),
+    overriddenBy: params.actorRole,
+    overriddenAt: formatUtcNow(),
+    reason: params.reason.trim() || 'Officer field calibration override.',
+  };
+
+  if (!isDatabaseConfigured) {
+    ensureMemoryPilotSeeded();
+    const cluster = memPilot.clusters.find((c) => c.id === params.clusterId);
+    if (!cluster) return null;
+    cluster.department = overrideRecord.department;
+    cluster.taxonomyCategory = overrideRecord.taxonomyCategory;
+    cluster.rootCauseHypothesis = overrideRecord.rootCauseHypothesis;
+    cluster.overriddenClassification = overrideRecord;
+    cluster.reviewDecision = 'refined';
+    cluster.officerFeedbackNote = `AI Override (${overrideRecord.overriddenAt}): ${overrideRecord.reason}`;
+    cluster.reviewedBy = params.actorRole;
+    cluster.reviewedAt = new Date().toISOString().slice(0, 10);
+
+    await addAuditEntryInDb({
+      actorRole: params.actorRole,
+      actorUid: params.actorUid,
+      eventType: 'HUMAN_OVERRIDE',
+      targetId: cluster.clusterCode,
+      summary: `Officer overrode AI classification for ${cluster.clusterCode} -> ${overrideRecord.department} / ${overrideRecord.taxonomyCategory}. Reason: ${overrideRecord.reason}`,
+      guardrailCheck: 'Human authority preserved; AI hypothesis superseded and logged.',
+    });
+    return buildMemoryPilotState();
+  }
+
+  await ensurePilotSeeded();
+  const rows = await db
+    .select()
+    .from(grievanceClusters)
+    .where(eq(grievanceClusters.id, params.clusterId))
+    .limit(1);
+  const cluster = rows[0];
+  if (!cluster) return null;
+
+  await db
+    .update(grievanceClusters)
+    .set({
+      department: overrideRecord.department,
+      taxonomyCategory: overrideRecord.taxonomyCategory,
+      rootCauseHypothesis: overrideRecord.rootCauseHypothesis,
+      overriddenClassification: overrideRecord,
+      reviewDecision: 'refined',
+      officerFeedbackNote: `AI Override (${overrideRecord.overriddenAt}): ${overrideRecord.reason}`,
+      reviewedBy: params.actorRole,
+      reviewedAt: new Date().toISOString().slice(0, 10),
+      updatedAt: new Date(),
+    })
+    .where(eq(grievanceClusters.id, params.clusterId));
+
+  await addAuditEntryInDb({
+    actorRole: params.actorRole,
+    actorUid: params.actorUid,
+    eventType: 'HUMAN_OVERRIDE',
+    targetId: cluster.clusterCode,
+    summary: `Officer overrode AI classification for ${cluster.clusterCode} -> ${overrideRecord.department} / ${overrideRecord.taxonomyCategory}. Reason: ${overrideRecord.reason}`,
+    guardrailCheck: 'Human authority preserved; AI hypothesis superseded and logged.',
+  });
+
+  return loadPilotStateFromDb();
+}
+
+export function registerRealDatasetGrievances(
+  meta: RealDatasetMeta,
+  grievances: GrievanceRecord[]
+) {
+  ensureMemoryPilotSeeded();
+  const existingIdx = memPilot.availableRealDatasets.findIndex((d) => d.batchId === meta.batchId);
+  if (existingIdx >= 0) {
+    memPilot.availableRealDatasets[existingIdx] = meta;
+  } else {
+    memPilot.availableRealDatasets.unshift(meta);
+  }
+  memPilot.realGrievancesByBatch.set(meta.batchId, grievances);
+}
+
+export function getEnvironmentState(): EnvironmentStatePayload {
+  ensureMemoryPilotSeeded();
+  return {
+    mode: memPilot.dataMode,
+    activeDataset: memPilot.activeRealDataset,
+    availableRealDatasets: structuredClone(memPilot.availableRealDatasets),
+    lastSwitchedBy: memPilot.lastSwitchedBy,
+    lastSwitchedAt: memPilot.lastSwitchedAt,
+  };
+}
+
+export async function setEnvironmentMode(params: {
+  mode: DataEnvironmentMode;
+  activeBatchId?: string;
+  actorRole: string;
+  actorUid?: string;
+}): Promise<EnvironmentStatePayload> {
+  ensureMemoryPilotSeeded();
+  if (params.mode === 'real') {
+    const target =
+      (params.activeBatchId
+        ? memPilot.availableRealDatasets.find((d) => d.batchId === params.activeBatchId)
+        : memPilot.activeRealDataset ?? memPilot.availableRealDatasets[0]) ?? null;
+    memPilot.dataMode = 'real';
+    memPilot.activeRealDataset = target;
+  } else {
+    memPilot.dataMode = 'demo';
+  }
+  memPilot.lastSwitchedBy = params.actorRole;
+  memPilot.lastSwitchedAt = formatUtcNow();
+
+  await addAuditEntryInDb({
+    actorRole: params.actorRole,
+    actorUid: params.actorUid,
+    eventType: 'DATA_ACCESS',
+    targetId: `ENV-${memPilot.dataMode.toUpperCase()}`,
+    summary: `Switched workspace data environment to ${memPilot.dataMode.toUpperCase()} MODE${
+      memPilot.dataMode === 'real' && memPilot.activeRealDataset
+        ? ` (${memPilot.activeRealDataset.fileName})`
+        : ''
+    }.`,
+    guardrailCheck: 'Demo synthetic baseline strictly separated from validated real-data batches.',
+  });
+
+  return getEnvironmentState();
+}
+
+export async function queryGrievancesFromDb(filters: {
+  district?: string;
+  department?: string;
+  status?: string;
+  duplicateOnly?: boolean;
+  search?: string;
+}): Promise<{
+  grievances: GrievanceRecord[];
+  dataMode: DataEnvironmentMode;
+  totalBeforeFilter: number;
+  summary: {
+    totalMatching: number;
+    duplicateGroupsCount: number;
+    recurringCount: number;
+    avgNlpConfidencePct: number;
+    departmentBreakdown: Array<{ department: string; count: number }>;
+    districtBreakdown: Array<{ district: string; count: number }>;
+  };
+}> {
+  ensureMemoryPilotSeeded();
+  let pool: GrievanceRecord[];
+  if (
+    memPilot.dataMode === 'real' &&
+    memPilot.activeRealDataset &&
+    memPilot.realGrievancesByBatch.has(memPilot.activeRealDataset.batchId)
+  ) {
+    pool = structuredClone(
+      memPilot.realGrievancesByBatch.get(memPilot.activeRealDataset.batchId) ?? []
+    );
+  } else {
+    pool = structuredClone(memPilot.grievances);
+  }
+
+  const totalBeforeFilter = pool.length;
+  const searchLower = filters.search?.trim().toLowerCase() ?? '';
+
+  const filtered = pool.filter((g) => {
+    if (filters.district && filters.district !== 'All Districts' && g.district !== filters.district) {
+      return false;
+    }
+    if (
+      filters.department &&
+      filters.department !== 'All Departments' &&
+      g.department !== filters.department
+    ) {
+      return false;
+    }
+    if (filters.status && filters.status !== 'all' && g.status !== filters.status) {
+      return false;
+    }
+    if (filters.duplicateOnly && !g.duplicateGroupId) {
+      return false;
+    }
+    if (searchLower) {
+      const hay = `${g.ticketId} ${g.district} ${g.block} ${g.department} ${g.category} ${g.redactedSummary} ${g.englishGloss} ${g.duplicateGroupId ?? ''}`.toLowerCase();
+      if (!hay.includes(searchLower)) return false;
+    }
+    return true;
+  });
+
+  const duplicateGroups = new Set(
+    filtered.map((g) => g.duplicateGroupId).filter((id): id is string => Boolean(id))
+  );
+  const recurringCount = filtered.filter((g) => g.isRepeat || g.reopenCount > 0).length;
+  const avgNlpConfidencePct =
+    filtered.length > 0
+      ? Math.round(
+          (filtered.reduce((acc, g) => acc + g.nlpConfidence, 0) / filtered.length) * 100
+        )
+      : 0;
+
+  const deptCounts = new Map<string, number>();
+  const distCounts = new Map<string, number>();
+  for (const g of filtered) {
+    deptCounts.set(g.department, (deptCounts.get(g.department) ?? 0) + 1);
+    distCounts.set(g.district, (distCounts.get(g.district) ?? 0) + 1);
+  }
+
+  const departmentBreakdown = Array.from(deptCounts.entries())
+    .map(([department, count]) => ({ department, count }))
+    .sort((a, b) => b.count - a.count);
+  const districtBreakdown = Array.from(distCounts.entries())
+    .map(([district, count]) => ({ district, count }))
+    .sort((a, b) => b.count - a.count);
+
+  return {
+    grievances: filtered,
+    dataMode: memPilot.dataMode,
+    totalBeforeFilter,
+    summary: {
+      totalMatching: filtered.length,
+      duplicateGroupsCount: duplicateGroups.size,
+      recurringCount,
+      avgNlpConfidencePct,
+      departmentBreakdown,
+      districtBreakdown,
+    },
+  };
+}
+
+export async function resetPilotDemoStateInDb(actorRole = 'Demo Reset Controller'): Promise<void> {
+  memPilot.seeded = false;
+  memPilot.dataMode = 'demo';
+  memPilot.activeRealDataset = null;
+  ensureMemoryPilotSeeded();
+
+  if (isDatabaseConfigured) {
+    for (const c of INITIAL_CLUSTERS) {
+      await db
+        .update(grievanceClusters)
+        .set({
+          reviewDecision: c.reviewDecision,
+          officerFeedbackNote: c.officerFeedbackNote,
+          reviewedBy: c.reviewedBy ?? null,
+          reviewedAt: c.reviewedAt ?? null,
+          overriddenClassification: null,
+          severity: c.severity,
+          department: c.department,
+          taxonomyCategory: c.taxonomyCategory,
+          rootCauseHypothesis: c.rootCauseHypothesis,
+          interventionData: c.intervention,
+          updatedAt: new Date(),
+        })
+        .where(eq(grievanceClusters.id, c.id));
+    }
+  }
+
+  await addAuditEntryInDb({
+    actorRole,
+    eventType: 'ADMIN_RBAC',
+    targetId: 'DEMO-SCENARIO-RESET',
+    summary: 'Reset pilot demo state to clean baseline for repeatable walkthrough.',
+    guardrailCheck: 'Demo sandbox reset verified; audit ledger retains reset trace.',
+  });
+}
+

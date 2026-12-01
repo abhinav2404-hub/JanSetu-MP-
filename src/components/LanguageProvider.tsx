@@ -24,7 +24,10 @@ const LanguageContext = createContext<LanguageContextValue | null>(null);
 
 export const LanguageProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [languageCode, setLanguageCode] = useState<IndianLanguageCode>(() => {
-    const saved = window.localStorage.getItem('jansetu_lang') as IndianLanguageCode | null;
+    const saved =
+      typeof window !== 'undefined'
+        ? (window.localStorage.getItem('jansetu_lang') as IndianLanguageCode | null)
+        : null;
     if (saved && INDIAN_LANGUAGES.some((l) => l.code === saved)) {
       return saved;
     }
@@ -32,17 +35,24 @@ export const LanguageProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   });
 
   const [audienceMode, setAudienceMode] = useState<AudienceMode>(() => {
-    const saved = window.localStorage.getItem('jansetu_audience_mode');
+    const saved =
+      typeof window !== 'undefined' ? window.localStorage.getItem('jansetu_audience_mode') : null;
     return saved === 'citizen' ? 'citizen' : 'officer';
   });
 
   useEffect(() => {
-    window.localStorage.setItem('jansetu_lang', languageCode);
-    document.documentElement.lang = languageCode;
+    if (typeof window !== 'undefined') {
+      window.localStorage.setItem('jansetu_lang', languageCode);
+    }
+    if (typeof document !== 'undefined') {
+      document.documentElement.lang = languageCode;
+    }
   }, [languageCode]);
 
   useEffect(() => {
-    window.localStorage.setItem('jansetu_audience_mode', audienceMode);
+    if (typeof window !== 'undefined') {
+      window.localStorage.setItem('jansetu_audience_mode', audienceMode);
+    }
   }, [audienceMode]);
 
   const language = getLanguageOption(languageCode);
@@ -53,21 +63,22 @@ export const LanguageProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       if (!text.trim() || languageCode === 'en') {
         return text;
       }
-      try {
-        const res = await fetch('/api/translate', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            text,
-            targetLanguage: `${language.englishName} (${language.nativeName})`,
-          }),
-        });
-        if (!res.ok) return text;
-        const data = (await res.json()) as { translatedText?: string };
-        return data.translatedText || text;
-      } catch {
-        return text;
+      const res = await fetch('/api/translate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          text,
+          targetLanguage: `${language.englishName} (${language.nativeName})`,
+        }),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        translatedText?: string;
+        error?: string;
+      };
+      if (!res.ok) {
+        throw new Error(data.error || 'Translation service unavailable.');
       }
+      return data.translatedText || text;
     },
     [language.englishName, language.nativeName, languageCode]
   );

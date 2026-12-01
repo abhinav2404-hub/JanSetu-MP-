@@ -25,6 +25,8 @@ function buildContract<T>(params: {
   filters: AnalyticsFilterQuery;
   dataCoveragePct?: number;
   limitations: string;
+  isDemoData?: boolean;
+  dataSource?: string;
 }): AnalyticsContract<T> {
   return {
     metricId: params.metricId,
@@ -43,12 +45,13 @@ function buildContract<T>(params: {
       category: params.filters.category || 'All Categories',
       dateRange: params.filters.dateRange || '30d',
     },
-    dataSource: 'JanSetu MP Synthetic Pilot Warehouse (Illustrative Demo Schema)',
+    dataSource:
+      params.dataSource || 'JanSetu MP Synthetic Pilot Warehouse (Illustrative Demo Schema)',
     lastRefresh: new Date().toISOString().slice(0, 16).replace('T', ' ') + ' UTC',
     dataCoveragePct: params.dataCoveragePct ?? 96.4,
     privacySuppression: 'Block/District aggregation enforced (k >= 5). PII masked prior to warehouse load.',
     limitations: params.limitations,
-    isDemoData: true,
+    isDemoData: params.isDemoData ?? true,
   };
 }
 
@@ -67,6 +70,10 @@ export function buildAllAnalyticsContracts(
   interventions: PreventiveInterventionRecord[],
   filters: AnalyticsFilterQuery
 ) {
+  const isDemo = pilotState.dataMode !== 'real';
+  const activeSource =
+    pilotState.activeDatasetLabel ||
+    'JanSetu MP Synthetic Pilot Warehouse (Illustrative Demo Schema)';
   const scale = scaleFactor(filters);
   const filteredClusters = pilotState.clusters.filter((c) => {
     if (filters.district && filters.district !== 'All Districts' && c.district !== filters.district) {
@@ -330,6 +337,8 @@ export function buildAllAnalyticsContracts(
       numerator: totalIncoming,
       denominator: totalResolved,
       filters,
+      isDemoData: isDemo,
+      dataSource: activeSource,
       limitations: 'Illustrative synthetic shadow-mode volume series; spikes marked for analyst inspection.',
     }),
     categoryDistribution: buildContract({
@@ -341,6 +350,8 @@ export function buildAllAnalyticsContracts(
       numerator: catTotal,
       denominator: catTotal,
       filters,
+      isDemoData: isDemo,
+      dataSource: activeSource,
       limitations: 'Taxonomy mapping uses illustrative Lok Seva benchmark groups.',
     }),
     statusComposition: buildContract({
@@ -352,6 +363,8 @@ export function buildAllAnalyticsContracts(
       numerator: statusSeries.reduce((s, r) => s + r.total, 0),
       denominator: Math.max(1, statusSeries.reduce((s, r) => s + r.total, 0)),
       filters,
+      isDemoData: isDemo,
+      dataSource: activeSource,
       limitations: 'Paper closure vs reopened status shown side-by-side in synthetic pilot records.',
     }),
     districtComparison: buildContract({
@@ -363,6 +376,8 @@ export function buildAllAnalyticsContracts(
       numerator: districtCompRaw.reduce((s, d) => s + d.rawCount, 0),
       denominator: 6917000,
       filters,
+      isDemoData: isDemo,
+      dataSource: activeSource,
       limitations: 'Normalized using illustrative census denominator; raw counts differ across districts.',
     }),
     repeatTrend: buildContract({
@@ -374,6 +389,8 @@ export function buildAllAnalyticsContracts(
       numerator: repeatTrendSeries.reduce((s, r) => s + r.count, 0),
       denominator: Math.max(1, repeatTrendSeries.reduce((s, r) => s + r.denominator, 0)),
       filters,
+      isDemoData: isDemo,
+      dataSource: activeSource,
       limitations: 'Measures similar issue filings within 30 days; kept separate from ticket reopen rate.',
     }),
     reopenedTrend: buildContract({
@@ -385,6 +402,8 @@ export function buildAllAnalyticsContracts(
       numerator: reopenedTrendSeries.reduce((s, r) => s + r.count, 0),
       denominator: Math.max(1, reopenedTrendSeries.reduce((s, r) => s + r.denominator, 0)),
       filters,
+      isDemoData: isDemo,
+      dataSource: activeSource,
       limitations: 'Measures formal ticket reopenings post-closure separately from new repeat filings.',
     }),
     clusterOverview: buildContract({
@@ -396,6 +415,8 @@ export function buildAllAnalyticsContracts(
       numerator: clusterSeries.length,
       denominator: Math.max(1, pilotState.clusters.length),
       filters,
+      isDemoData: isDemo,
+      dataSource: activeSource,
       limitations: 'AI confidence reflects cluster cohesion heuristics and requires officer verification.',
     }),
     alertMatrix: buildContract({
@@ -407,6 +428,8 @@ export function buildAllAnalyticsContracts(
       numerator: alertMatrixSeries.length,
       denominator: Math.max(1, alerts.length),
       filters,
+      isDemoData: isDemo,
+      dataSource: activeSource,
       limitations: 'Potential impact and evidence confidence are evaluated independently.',
     }),
     resolutionTime: buildContract({
@@ -418,6 +441,8 @@ export function buildAllAnalyticsContracts(
       numerator: resolutionTimeSeries.reduce((s, r) => s + r.samples, 0),
       denominator: resolutionTimeSeries.reduce((s, r) => s + r.samples, 0),
       filters,
+      isDemoData: isDemo,
+      dataSource: activeSource,
       limitations: 'Benchmark SLAs shown are illustrative development baselines only.',
     }),
     interventionFunnel: buildContract({
@@ -429,6 +454,8 @@ export function buildAllAnalyticsContracts(
       numerator: outcomeEvaluated,
       denominator: Math.max(1, totalCandidates),
       filters,
+      isDemoData: isDemo,
+      dataSource: activeSource,
       limitations: 'Tracks human-approved governance stages without automated enforcement.',
     }),
     outcomes: buildContract({
@@ -440,6 +467,8 @@ export function buildAllAnalyticsContracts(
       numerator: outcomeEvaluated,
       denominator: Math.max(1, interventions.length),
       filters,
+      isDemoData: isDemo,
+      dataSource: activeSource,
       limitations: 'Observational before/after metrics only — never infer strict causality without controlled evaluation.',
     }),
     dataQuality: buildContract({
@@ -451,6 +480,8 @@ export function buildAllAnalyticsContracts(
       numerator: 98,
       denominator: 100,
       filters,
+      isDemoData: isDemo,
+      dataSource: activeSource,
       limitations: 'Covers staged & approved synthetic pilot datasets.',
     }),
     feedback: buildContract({
@@ -462,6 +493,8 @@ export function buildAllAnalyticsContracts(
       numerator: acceptedCount + modifiedCount,
       denominator: Math.max(1, pilotState.clusters.length),
       filters,
+      isDemoData: isDemo,
+      dataSource: activeSource,
       limitations: 'Officer acceptance measures operational usefulness, NOT statistical model accuracy.',
     }),
   };

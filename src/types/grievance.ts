@@ -1,7 +1,9 @@
 export type ViewId =
   | 'overview'
+  | 'grievances'
   | 'analytics'
   | 'clusters'
+  | 'predictions'
   | 'geospatial'
   | 'three3d'
   | 'alerts'
@@ -15,11 +17,22 @@ export type ViewId =
   | 'admin'
   | 'auth-portal';
 
+export type DataEnvironmentMode = 'demo' | 'real';
+
 export type ReviewDecision = 'pending' | 'accepted' | 'refined' | 'rejected';
 
 export type InterventionStatus = 'proposed' | 'in_progress' | 'verified_closed';
 
 export type TrendSeverity = 'emerging_spike' | 'chronic_repeat' | 'stabilizing';
+
+export type GrievanceStatus =
+  | 'open'
+  | 'in_progress'
+  | 'resolved'
+  | 'closed'
+  | 'reopened';
+
+export type PriorityLevel = 'critical' | 'high' | 'medium' | 'low';
 
 export type RoleCode =
   | 'platform_super_admin'
@@ -78,6 +91,53 @@ export interface DeidentifiedSample {
   englishGloss: string;
 }
 
+export interface GrievanceTimelineEvent {
+  timestamp: string;
+  stage: string;
+  actor: string;
+  note: string;
+}
+
+export interface GrievanceRecord {
+  id: string;
+  ticketId: string;
+  district: string;
+  block: string;
+  department: string;
+  category: string;
+  language: 'Hindi' | 'English' | 'Hinglish';
+  filedAt: string;
+  updatedAt: string;
+  status: GrievanceStatus;
+  priority: PriorityLevel;
+  slaDays: number;
+  resolutionDays: number | null;
+  reopenCount: number;
+  isRepeat: boolean;
+  duplicateGroupId: string | null;
+  clusterId: string | null;
+  nlpConfidence: number;
+  redactedSummary: string;
+  englishGloss: string;
+  datasetMode: DataEnvironmentMode;
+  timeline: GrievanceTimelineEvent[];
+}
+
+export interface AlternativeExplanation {
+  hypothesis: string;
+  likelihoodPct: number;
+  reason: string;
+}
+
+export interface ClassificationOverride {
+  department: string;
+  taxonomyCategory: string;
+  rootCauseHypothesis: string;
+  overriddenBy: string;
+  overriddenAt: string;
+  reason: string;
+}
+
 export interface InterventionAction {
   id: string;
   title: string;
@@ -105,14 +165,19 @@ export interface RootCauseCluster {
   paperClosureRatePct: number;
   avgTimeToIdentifyDays: number;
   severity: TrendSeverity;
+  confidenceScore: number;
   rootCauseHypothesis: string;
+  alternativeExplanations: AlternativeExplanation[];
   explainableSignals: string[];
   recommendedIntervention: string;
+  suggestedPriority: PriorityLevel;
+  verificationRequirements: string;
   samples: DeidentifiedSample[];
   reviewDecision: ReviewDecision;
   officerFeedbackNote: string;
   reviewedBy?: string;
   reviewedAt?: string;
+  overriddenClassification?: ClassificationOverride;
   intervention: InterventionAction;
   aiPreventiveMemo?: string;
 }
@@ -186,10 +251,13 @@ export interface AuditEntry {
     | 'NLP_TAXONOMY_CLUSTER'
     | 'CONSENTED_STT'
     | 'OFFICER_REVIEW'
+    | 'HUMAN_OVERRIDE'
+    | 'AI_RECOMMENDATION'
     | 'INTERVENTION_STATUS'
     | 'PREVENTIVE_MEMO'
     | 'ALERT_LIFECYCLE'
     | 'DATA_INGESTION'
+    | 'DATA_ACCESS'
     | 'ADMIN_RBAC'
     | 'REPORT_EXPORT'
     | 'AUTH_SESSION';
@@ -220,6 +288,8 @@ export interface PilotStatePayload {
   trendAlerts: TrendAlert[];
   auditLog: AuditEntry[];
   metrics: PilotSummaryMetrics;
+  dataMode?: DataEnvironmentMode;
+  activeDatasetLabel?: string;
 }
 
 export interface NlpAnalysisResult {
@@ -318,10 +388,25 @@ export interface TaxonomyCategoryRecord {
   active: boolean;
 }
 
+export interface DataQualityCheckBreakdown {
+  missingValues: number;
+  duplicateRecords: number;
+  invalidDates: number;
+  inconsistentDistricts: number;
+  inconsistentDepartments: number;
+  incorrectCategories: number;
+  suspiciousEntries: number;
+}
+
 export interface IngestionBatchRecord {
   id: string;
   fileName: string;
-  format: 'csv' | 'json';
+  format: 'csv' | 'json' | 'xlsx' | 'xls';
+  dataMode?: DataEnvironmentMode;
+  sourceName?: string;
+  dataPeriod?: string;
+  qualityScorePct?: number;
+  checkBreakdown?: DataQualityCheckBreakdown;
   totalRows: number;
   validRows: number;
   quarantinedRows: number;
@@ -374,6 +459,22 @@ export interface InterventionMilestone {
   dueDate: string;
 }
 
+export interface InterventionProgressEvent {
+  timestamp: string;
+  actor: string;
+  status: string;
+  note: string;
+}
+
+export interface SupportingDocumentRef {
+  id: string;
+  title: string;
+  docType: string;
+  uploadedBy: string;
+  uploadedAt: string;
+  referenceNote: string;
+}
+
 export interface PreventiveInterventionRecord {
   id: string;
   interventionCode: string;
@@ -382,12 +483,17 @@ export interface PreventiveInterventionRecord {
   department: string;
   district: string;
   responsibleOfficer: string;
+  priority: PriorityLevel;
   title: string;
   proposedAction: string;
+  verificationRequirements: string;
   approvalStatus: InterventionLifecycleStatus;
+  supervisorReviewedBy?: string;
   startDate: string;
   dueDate: string;
   milestones: InterventionMilestone[];
+  progressHistory: InterventionProgressEvent[];
+  supportingDocuments: SupportingDocumentRef[];
   expectedOutcome: string;
   actualOutcome: string;
   baselineRepeatPct: number;
@@ -449,4 +555,91 @@ export interface AnalyticsContract<T> {
   privacySuppression: string;
   limitations: string;
   isDemoData: boolean;
+}
+
+export interface PredictionSeriesPoint {
+  period: string;
+  kind: 'actual' | 'forecast';
+  actualVolume: number | null;
+  forecastVolume: number | null;
+  lower95: number | null;
+  upper95: number | null;
+  baselineAvg: number;
+  zScore: number;
+  isAnomaly: boolean;
+}
+
+export interface PredictionAnomaly {
+  period: string;
+  district: string;
+  department: string;
+  observedVolume: number;
+  expectedVolume: number;
+  zScore: number;
+  severity: 'critical' | 'elevated';
+  summary: string;
+}
+
+export interface BacktestFoldMetrics {
+  originPeriod: string;
+  targetPeriod: string;
+  actualValue: number;
+  predictedValue: number;
+  absError: number;
+  pctError: number;
+  within95Interval: boolean;
+  directionCorrect: boolean;
+}
+
+export interface DistrictRiskForecast {
+  district: string;
+  currentWeeklyAvg: number;
+  projectedHorizonTotal: number;
+  projectedChangePct: number;
+  confidenceScorePct: number;
+  riskLevel: 'high' | 'moderate' | 'low';
+  primaryDriver: string;
+}
+
+export interface PredictionEnginePayload {
+  generatedAt: string;
+  horizonDays: 14 | 30 | 60;
+  appliedFilters: {
+    district: string;
+    department: string;
+  };
+  methodology: string;
+  forecastDisclaimer: string;
+  isDemoData: boolean;
+  series: PredictionSeriesPoint[];
+  anomalies: PredictionAnomaly[];
+  backtestSummary: {
+    method: string;
+    foldsEvaluated: number;
+    mae: number;
+    rmse: number;
+    mapePct: number;
+    directionalAccuracyPct: number;
+    intervalCoverage95Pct: number;
+  };
+  backtestFolds: BacktestFoldMetrics[];
+  districtRisks: DistrictRiskForecast[];
+}
+
+export interface RealDatasetMeta {
+  batchId: string;
+  fileName: string;
+  sourceName: string;
+  uploadDate: string;
+  dataPeriod: string;
+  validRows: number;
+  qualityScorePct: number;
+}
+
+export interface EnvironmentStatePayload {
+  mode: DataEnvironmentMode;
+  activeDataset: RealDatasetMeta | null;
+  availableRealDatasets: RealDatasetMeta[];
+  lastSwitchedBy: string;
+  lastSwitchedAt: string;
 }

@@ -41,7 +41,7 @@ interface FirebaseContextValue {
   authError: string | null;
   notes: OfficerNote[];
   bookmarks: SavedBookmark[];
-  signInWithGoogle: () => Promise<void>;
+  signInWithGoogle: () => Promise<User | null>;
   signOutOfficer: () => Promise<void>;
   getFreshIdToken: () => Promise<string | null>;
   addOfficerNote: (params: {
@@ -216,16 +216,37 @@ export const FirebaseProvider: React.FC<{
     };
   }, [authReady, user]);
 
-  const signInWithGoogle = useCallback(async () => {
+  const signInWithGoogle = useCallback(async (): Promise<User | null> => {
     setAuthBusy(true);
     setAuthError(null);
     try {
       const cred = await signInWithPopup(auth, googleAuthProvider);
       idTokenRef.current = await cred.user.getIdToken();
+      return cred.user;
     } catch (err) {
-      setAuthError(
-        err instanceof Error ? err.message : 'Google Sign-In was cancelled or failed.'
-      );
+      const code =
+        typeof err === 'object' && err !== null && 'code' in err
+          ? String((err as { code?: unknown }).code)
+          : '';
+      if (code === 'auth/popup-blocked') {
+        setAuthError(
+          'Browser blocked the Google Sign-In popup. Please allow popups for this preview window and retry.'
+        );
+      } else if (
+        code === 'auth/popup-closed-by-user' ||
+        code === 'auth/cancelled-popup-request'
+      ) {
+        setAuthError('Google Sign-In popup was closed before completing authentication.');
+      } else if (code === 'auth/unauthorized-domain') {
+        setAuthError(
+          'This preview domain is not yet authorized in Firebase Auth settings. Check Firebase console authorized domains.'
+        );
+      } else {
+        setAuthError(
+          err instanceof Error ? err.message : 'Google Sign-In was cancelled or failed.'
+        );
+      }
+      return null;
     } finally {
       setAuthBusy(false);
     }

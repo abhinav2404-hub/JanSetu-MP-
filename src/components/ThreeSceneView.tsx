@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import type {
   BlockHotspot,
+  DataEnvironmentMode,
   DepartmentQualitySignal,
   PilotDistrict,
   RootCauseCluster,
@@ -36,6 +37,7 @@ interface ThreeSceneViewProps {
   districts: PilotDistrict[];
   clusters: RootCauseCluster[];
   departmentSignals?: DepartmentQualitySignal[];
+  dataMode?: DataEnvironmentMode;
   onInspectCluster: (clusterId: string) => void;
 }
 
@@ -49,6 +51,7 @@ export const ThreeSceneView: React.FC<ThreeSceneViewProps> = ({
   districts,
   clusters,
   departmentSignals,
+  dataMode = 'demo',
   onInspectCluster,
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -58,6 +61,7 @@ export const ThreeSceneView: React.FC<ThreeSceneViewProps> = ({
   const [activePresetId, setActivePresetId] = useState<string>('iso');
   const [hudCollapsed, setHudCollapsed] = useState(false);
   const [cinemaFullscreen, setCinemaFullscreen] = useState(false);
+  const [webglError, setWebglError] = useState<string | null>(null);
 
   const allBlocks = useMemo(() => districts.flatMap((d) => d.blocks), [districts]);
 
@@ -191,13 +195,28 @@ export const ThreeSceneView: React.FC<ThreeSceneViewProps> = ({
     const container = containerRef.current;
     if (!container) return;
 
+    while (container.firstChild) {
+      container.removeChild(container.firstChild);
+    }
+    setWebglError(null);
+
     const width = Math.max(320, container.clientWidth);
     const height = Math.max(420, container.clientHeight);
 
-    const renderer = new THREE.WebGLRenderer({
-      antialias: true,
-      powerPreference: 'high-performance',
-    });
+    let renderer: THREE.WebGLRenderer;
+    try {
+      renderer = new THREE.WebGLRenderer({
+        antialias: true,
+        powerPreference: 'high-performance',
+      });
+    } catch (err) {
+      setWebglError(
+        err instanceof Error
+          ? err.message
+          : 'WebGL 3D context is unavailable in this browser session.'
+      );
+      return;
+    }
 
     // Software WebGL guard + afterDraw fenceSync pacing
     let isSoftwareGl = false;
@@ -807,6 +826,19 @@ export const ThreeSceneView: React.FC<ThreeSceneViewProps> = ({
         aria-label="Interactive JanSetu MP 3D Graphs Studio"
       />
 
+      {webglError && (
+        <div className="absolute inset-0 z-20 flex items-center justify-center bg-[#FAF8F3]/95 p-6 text-center">
+          <div className="civic-card max-w-md rounded-xl p-6">
+            <h3 className="font-display text-base font-bold text-[#0B2545]">
+              3D WebGL View Unavailable in This Browser Context
+            </h3>
+            <p className="mt-2 text-xs leading-relaxed text-[#475569]">
+              {webglError} All department analytics, district maps, and cluster tables remain fully accessible in the 2D Analytics &amp; Maps modules.
+            </p>
+          </div>
+        </div>
+      )}
+
       {/* Top-Left Floating Graph Selector & Header (Solid opaque surface, ZERO backdrop-filter over WebGL) */}
       <div className="absolute top-3 left-3 z-10 flex max-w-[calc(100%-6rem)] flex-col gap-2">
         <div className="flex flex-wrap items-center gap-1.5 rounded-2xl border border-[#DDD7C8] bg-[#FAF8F3] p-1.5 shadow-sm">
@@ -834,8 +866,12 @@ export const ThreeSceneView: React.FC<ThreeSceneViewProps> = ({
         <div className="pointer-events-none hidden rounded-xl border border-[#DDD7C8] bg-[#FAF8F3] px-3 py-1.5 shadow-2xs sm:block">
           <div className="text-[11px] font-medium text-[#4F5D5A]">
             {activeModeMeta.shortDesc} ·{' '}
-            <span className="font-mono font-semibold text-[#D9823B]">
-              DEMO DATA
+            <span
+              className={`font-mono font-semibold ${
+                dataMode === 'real' ? 'text-[#15803D]' : 'text-[#D9823B]'
+              }`}
+            >
+              {dataMode === 'real' ? 'REAL DATA' : 'DEMO DATA'}
             </span>
           </div>
         </div>

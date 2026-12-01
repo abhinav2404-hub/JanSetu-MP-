@@ -30,6 +30,7 @@ import {
   getChatHistoryFromDb,
   getClusterByIdFromDb,
   loadPilotStateFromDb,
+  overrideClusterClassificationInDb,
   saveClusterReviewInDb,
   saveInterventionStatusInDb,
   savePreventiveMemoInDb,
@@ -50,11 +51,23 @@ function extractHttpStatus(err: unknown): { status: number; message: string } {
   if (msg.includes('GEMINI_API_KEY')) {
     return { status: 503, message: msg };
   }
+  if (msg.includes('API_KEY_INVALID') || msg.includes('API key not valid')) {
+    return {
+      status: 400,
+      message: 'Configured Gemini API key is invalid. Please verify Settings > Secrets.',
+    };
+  }
   if (msg.includes('403') || msg.includes('PERMISSION_DENIED')) {
     return {
       status: 403,
       message:
         'Gemini API key permission denied. Please verify your key in Settings > Secrets.',
+    };
+  }
+  if (msg.includes('404') || msg.includes('NOT_FOUND')) {
+    return {
+      status: 404,
+      message: 'Requested Gemini model or resource was not found.',
     };
   }
   if (msg.includes('429') || msg.includes('RESOURCE_EXHAUSTED')) {
@@ -278,6 +291,52 @@ async function startServer() {
         decision,
         officerFeedbackNote:
           typeof officerFeedbackNote === 'string' ? officerFeedbackNote.trim() : '',
+        actorRole:
+          typeof actorRole === 'string' && actorRole.trim()
+            ? actorRole.trim()
+            : 'Nodal Officer — PSMD',
+        actorUid: req.user?.uid,
+      });
+
+      if (!nextState) {
+        res.status(404).json({ error: 'Root-cause cluster not found.' });
+        return;
+      }
+
+      res.json(nextState);
+    } catch (err) {
+      const { status, message } = extractHttpStatus(err);
+      res.status(status).json({ error: message });
+    }
+  });
+
+  // Officer AI classification & root-cause override (Authenticated)
+  app.post('/api/clusters/:id/override', requireAuth, async (req: AuthRequest, res) => {
+    try {
+      const id = String(req.params.id);
+      const { department, taxonomyCategory, rootCauseHypothesis, reason, actorRole } =
+        req.body ?? {};
+      if (
+        typeof department !== 'string' ||
+        !department.trim() ||
+        typeof taxonomyCategory !== 'string' ||
+        !taxonomyCategory.trim() ||
+        typeof rootCauseHypothesis !== 'string' ||
+        rootCauseHypothesis.trim().length < 10
+      ) {
+        res.status(400).json({
+          error:
+            'Department, taxonomy category, and updated root-cause explanation (min 10 chars) are required.',
+        });
+        return;
+      }
+
+      const nextState = await overrideClusterClassificationInDb({
+        clusterId: id,
+        department,
+        taxonomyCategory,
+        rootCauseHypothesis,
+        reason: typeof reason === 'string' ? reason : 'Officer classification correction',
         actorRole:
           typeof actorRole === 'string' && actorRole.trim()
             ? actorRole.trim()

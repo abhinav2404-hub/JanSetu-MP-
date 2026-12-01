@@ -1,16 +1,19 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   CheckCircle2,
+  Edit3,
   FileText,
   Languages,
   Loader2,
   Search,
+  Send,
   SlidersHorizontal,
   XCircle,
 } from 'lucide-react';
 import type {
   AnalyticsContract,
   InterventionStatus,
+  PriorityLevel,
   ReviewDecision,
   RootCauseCluster,
 } from '../types/grievance';
@@ -54,14 +57,34 @@ interface ClustersViewProps {
     notes: string
   ) => Promise<void>;
   onGenerateBrief: (clusterId: string, note: string) => Promise<void>;
+  onOverrideClassification?: (
+    clusterId: string,
+    payload: {
+      department: string;
+      taxonomyCategory: string;
+      rootCauseHypothesis: string;
+      reason: string;
+    }
+  ) => Promise<void>;
+  onCreateInterventionFromCluster?: (payload: {
+    clusterId: string;
+    department: string;
+    district: string;
+    responsibleOfficer: string;
+    priority: PriorityLevel;
+    title: string;
+    proposedAction: string;
+    verificationRequirements: string;
+    expectedOutcome: string;
+  }) => Promise<void>;
 }
 
 const ReviewStateText: React.FC<{ decision: ReviewDecision }> = ({ decision }) => {
   const styles: Record<ReviewDecision, string> = {
-    pending: 'text-[#D99A2B] dark:text-amber-400',
-    accepted: 'text-[#287A59] dark:text-emerald-400',
-    refined: 'text-[#176B87] dark:text-sky-400',
-    rejected: 'text-[#B54747] dark:text-rose-400',
+    pending: 'text-[#B45309] dark:text-amber-300',
+    accepted: 'text-[#15803D] dark:text-emerald-300',
+    refined: 'text-[#0B2545] dark:text-sky-300',
+    rejected: 'text-[#B91C1C] dark:text-rose-400',
   };
   const labels: Record<ReviewDecision, string> = {
     pending: 'Pending Review',
@@ -69,21 +92,21 @@ const ReviewStateText: React.FC<{ decision: ReviewDecision }> = ({ decision }) =
     refined: 'Refined',
     rejected: 'Rejected',
   };
-  return <span className={`font-medium ${styles[decision]}`}>{labels[decision]}</span>;
+  return <span className={`font-bold ${styles[decision]}`}>{labels[decision]}</span>;
 };
 
 const InterventionStateText: React.FC<{ status: InterventionStatus }> = ({ status }) => {
   const styles: Record<InterventionStatus, string> = {
-    proposed: 'text-[#667987] dark:text-slate-400',
-    in_progress: 'text-[#176B87] dark:text-sky-400',
-    verified_closed: 'text-[#287A59] dark:text-emerald-400',
+    proposed: 'text-[#475569] dark:text-slate-400',
+    in_progress: 'text-[#B45309] dark:text-amber-300',
+    verified_closed: 'text-[#15803D] dark:text-emerald-300',
   };
   const labels: Record<InterventionStatus, string> = {
     proposed: 'Proposed',
     in_progress: 'In Progress',
     verified_closed: 'Verified Closed',
   };
-  return <span className={`font-semibold ${styles[status]}`}>{labels[status]}</span>;
+  return <span className={`font-bold ${styles[status]}`}>{labels[status]}</span>;
 };
 
 export const ClustersView: React.FC<ClustersViewProps> = ({
@@ -95,6 +118,8 @@ export const ClustersView: React.FC<ClustersViewProps> = ({
   onSubmitReview,
   onUpdateInterventionStatus,
   onGenerateBrief,
+  onOverrideClassification,
+  onCreateInterventionFromCluster,
 }) => {
   const { language, translateDynamicText } = useLanguage();
   const [searchQuery, setSearchQuery] = useState('');
@@ -105,8 +130,16 @@ export const ClustersView: React.FC<ClustersViewProps> = ({
   const [interventionNoteDraft, setInterventionNoteDraft] = useState('');
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [translatedHypothesis, setTranslatedHypothesis] = useState<Record<string, string>>({});
   const [translatingId, setTranslatingId] = useState<string | null>(null);
+
+  // Officer AI Classification Override Form
+  const [showOverrideForm, setShowOverrideForm] = useState(false);
+  const [overrideDept, setOverrideDept] = useState('');
+  const [overrideCategory, setOverrideCategory] = useState('');
+  const [overrideHypothesis, setOverrideHypothesis] = useState('');
+  const [overrideReason, setOverrideReason] = useState('');
 
   const departments = useMemo(
     () => Array.from(new Set(clusters.map((c) => c.department))),
@@ -140,18 +173,29 @@ export const ClustersView: React.FC<ClustersViewProps> = ({
     filteredClusters[0] ??
     clusters[0];
 
+  useEffect(() => {
+    setFeedbackDraft('');
+    setInterventionNoteDraft('');
+    setShowOverrideForm(false);
+    setErrorMsg(null);
+    setSuccessMsg(null);
+  }, [activeCluster?.id]);
+
   const signalContributions = useMemo(() => {
     if (!activeCluster) return [];
     const baseWeights = [42, 31, 18, 9];
     return activeCluster.explainableSignals.map((sig, i) => ({
       signal: sig,
-      weightPct: baseWeights[i] ?? Math.max(5, Math.round(100 / Math.max(1, activeCluster.explainableSignals.length))),
+      weightPct:
+        baseWeights[i] ??
+        Math.max(5, Math.round(100 / Math.max(1, activeCluster.explainableSignals.length))),
     }));
   }, [activeCluster]);
 
   const handleReview = async (decision: ReviewDecision) => {
     if (!activeCluster) return;
     setErrorMsg(null);
+    setSuccessMsg(null);
     setBusyAction(`review-${decision}`);
     try {
       await onSubmitReview(
@@ -160,8 +204,71 @@ export const ClustersView: React.FC<ClustersViewProps> = ({
         feedbackDraft || activeCluster.officerFeedbackNote
       );
       setFeedbackDraft('');
+      setSuccessMsg(`Cluster ${activeCluster.clusterCode} marked as ${decision}.`);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Failed to save officer review.');
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleOpenOverride = () => {
+    if (!activeCluster) return;
+    setOverrideDept(activeCluster.department);
+    setOverrideCategory(activeCluster.taxonomyCategory);
+    setOverrideHypothesis(activeCluster.rootCauseHypothesis);
+    setOverrideReason('');
+    setShowOverrideForm((v) => !v);
+  };
+
+  const handleSaveOverride = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!activeCluster || !onOverrideClassification) return;
+    setErrorMsg(null);
+    setSuccessMsg(null);
+    setBusyAction('override');
+    try {
+      await onOverrideClassification(activeCluster.id, {
+        department: overrideDept,
+        taxonomyCategory: overrideCategory,
+        rootCauseHypothesis: overrideHypothesis,
+        reason: overrideReason,
+      });
+      setShowOverrideForm(false);
+      setSuccessMsg(
+        `Human override recorded for ${activeCluster.clusterCode} and logged in Audit Ledger.`
+      );
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Failed to save AI override.');
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleSendToActionCenter = async () => {
+    if (!activeCluster || !onCreateInterventionFromCluster) return;
+    setErrorMsg(null);
+    setSuccessMsg(null);
+    setBusyAction('create-intervention');
+    try {
+      await onCreateInterventionFromCluster({
+        clusterId: activeCluster.id,
+        department: activeCluster.department,
+        district: activeCluster.district,
+        responsibleOfficer: `${activeCluster.intervention.ownerRole} (${activeCluster.district})`,
+        priority: activeCluster.suggestedPriority,
+        title: activeCluster.intervention.title,
+        proposedAction: activeCluster.recommendedIntervention,
+        verificationRequirements: activeCluster.verificationRequirements,
+        expectedOutcome: `Reduce 30-day repeat grievances by ~${activeCluster.intervention.expectedRepeatReductionPct}% in ${activeCluster.affectedBlocks.join(', ')}.`,
+      });
+      setSuccessMsg(
+        `Preventive recommendation dispatched to Government Action Center (${activeCluster.department}).`
+      );
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : 'Failed to dispatch intervention to Action Center.'
+      );
     } finally {
       setBusyAction(null);
     }
@@ -207,12 +314,17 @@ export const ClustersView: React.FC<ClustersViewProps> = ({
 
   const handleTranslateCluster = async () => {
     if (!activeCluster) return;
+    setErrorMsg(null);
     setTranslatingId(activeCluster.id);
     try {
       const translated = await translateDynamicText(
         `${activeCluster.title}\n\n${activeCluster.rootCauseHypothesis}\n\nRecommended Action: ${activeCluster.recommendedIntervention}`
       );
       setTranslatedHypothesis((prev) => ({ ...prev, [activeCluster.id]: translated }));
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : 'Unable to translate cluster summary.'
+      );
     } finally {
       setTranslatingId(null);
     }
@@ -222,7 +334,7 @@ export const ClustersView: React.FC<ClustersViewProps> = ({
 
   return (
     <div className="space-y-8">
-      {/* Graph 7: Emerging Issue Clusters Bubble Overview */}
+      {/* Emerging Issue Clusters Bubble Overview */}
       {clusterOverviewContract && (
         <ChartCardFrame
           contract={clusterOverviewContract}
@@ -283,16 +395,16 @@ export const ClustersView: React.FC<ClustersViewProps> = ({
       )}
 
       {/* Filter Toolbar */}
-      <div className="civic-toolbar-glass flex flex-col gap-3 rounded-2xl p-4 lg:flex-row lg:items-center lg:justify-between">
+      <div className="civic-toolbar-glass flex flex-col gap-3 rounded-xl p-4 lg:flex-row lg:items-center lg:justify-between">
         <div className="flex flex-1 flex-col gap-3 sm:flex-row sm:items-center">
           <div className="relative flex-1 sm:max-w-xs">
-            <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[#5A6E72]" />
+            <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[#475569]" />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search cluster, block, root cause..."
-              className="w-full rounded-xl border border-[#DDD7C8] bg-white py-2 pr-3 pl-9 text-sm text-[#142A2E] placeholder:text-slate-400 focus:border-[#1B6B46] focus:outline-none focus:ring-2 focus:ring-[#1B6B46]/20 dark:border-[#24434A] dark:bg-[#0D2126] dark:text-slate-100"
+              className="w-full rounded-lg border border-[#CBD5E1] bg-white py-2 pr-3 pl-9 text-sm text-[#0F172A] placeholder:text-slate-400 dark:border-[#1D3250] dark:bg-[#091322] dark:text-slate-100"
             />
           </div>
 
@@ -300,7 +412,7 @@ export const ClustersView: React.FC<ClustersViewProps> = ({
             aria-label="Filter by Department"
             value={departmentFilter}
             onChange={(e) => setDepartmentFilter(e.target.value)}
-            className="rounded-xl border border-[#DDD7C8] bg-white px-3 py-2 text-sm text-[#142A2E] focus:border-[#1B6B46] focus:outline-none dark:border-[#24434A] dark:bg-[#0D2126] dark:text-slate-200"
+            className="rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm text-[#0F172A] dark:border-[#1D3250] dark:bg-[#091322] dark:text-slate-200"
           >
             <option value="all">All Departments</option>
             {departments.map((dept) => (
@@ -311,8 +423,7 @@ export const ClustersView: React.FC<ClustersViewProps> = ({
           </select>
         </div>
 
-        {/* Interactive Segmented Control for Review State */}
-        <div className="flex items-center gap-1 self-start rounded-xl bg-[#EFECE3] p-1 dark:bg-[#0D2126] lg:self-auto">
+        <div className="flex items-center gap-1 self-start rounded-lg border border-[#E2DDD2] bg-[#FAF8F3] p-1 dark:border-[#1D3250] dark:bg-[#091322] lg:self-auto">
           {(
             [
               { id: 'all', label: 'All' },
@@ -325,10 +436,10 @@ export const ClustersView: React.FC<ClustersViewProps> = ({
               key={tab.id}
               type="button"
               onClick={() => setReviewFilter(tab.id)}
-              className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+              className={`rounded-md px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
                 reviewFilter === tab.id
-                  ? 'bg-white text-[#0F353A] shadow-xs dark:bg-[#1B6B46] dark:text-white'
-                  : 'text-[#5A6E72] hover:text-[#0F353A] dark:text-slate-400 dark:hover:text-white'
+                  ? 'bg-[#0B2545] text-white dark:bg-[#D97706]'
+                  : 'text-[#475569] hover:text-[#0B2545] dark:text-slate-400 dark:hover:text-white'
               }`}
             >
               {tab.label}
@@ -338,12 +449,9 @@ export const ClustersView: React.FC<ClustersViewProps> = ({
       </div>
 
       {filteredClusters.length === 0 ? (
-        <div className="civic-card rounded-2xl p-10 text-center">
-          <p className="text-sm font-semibold text-[#0F353A] dark:text-slate-100">
+        <div className="civic-card rounded-xl p-10 text-center">
+          <p className="text-sm font-semibold text-[#0B2545] dark:text-slate-100">
             No root-cause clusters match the current filters.
-          </p>
-          <p className="mt-1 text-xs text-[#5A6E72] dark:text-slate-400">
-            Reset the department or review status filter to inspect active pilot clusters.
           </p>
           <button
             type="button"
@@ -352,7 +460,7 @@ export const ClustersView: React.FC<ClustersViewProps> = ({
               setDepartmentFilter('all');
               setReviewFilter('all');
             }}
-            className="mt-4 rounded-xl border border-[#DDD7C8] bg-white px-4 py-2 text-xs font-semibold text-[#142A2E] hover:bg-[#F7F5EE] dark:border-[#24434A] dark:bg-[#0D2126] dark:text-slate-200"
+            className="mt-4 rounded-lg border border-[#CBD5E1] bg-white px-4 py-2 text-xs font-semibold text-[#0F172A] hover:bg-[#FAF8F3]"
           >
             Reset Filters
           </button>
@@ -360,7 +468,7 @@ export const ClustersView: React.FC<ClustersViewProps> = ({
       ) : (
         <div className="grid grid-cols-1 gap-7 lg:grid-cols-12">
           {/* Left Master Cluster List */}
-          <div className="space-y-3.5 lg:col-span-4">
+          <div className="space-y-3 lg:col-span-4">
             {filteredClusters.map((cluster) => {
               const isSelected = activeCluster?.id === cluster.id;
               return (
@@ -370,29 +478,31 @@ export const ClustersView: React.FC<ClustersViewProps> = ({
                   onClick={() => {
                     onSelectCluster(cluster.id);
                     setErrorMsg(null);
+                    setSuccessMsg(null);
+                    setShowOverrideForm(false);
                   }}
-                  className={`w-full rounded-2xl border p-4 text-left transition-all ${
+                  className={`w-full rounded-xl border p-4 text-left transition-colors ${
                     isSelected
-                      ? 'border-[#1B6B46] bg-gradient-to-br from-emerald-50/90 to-white shadow-sm dark:border-emerald-400 dark:from-emerald-950/35 dark:to-[#0D2126]'
-                      : 'civic-card hover:border-[#C5BFB0]'
+                      ? 'border-l-4 border-[#0B2545] bg-white shadow-sm dark:border-[#D97706] dark:bg-[#13253F]'
+                      : 'civic-card hover:border-[#0B2545]/50'
                   }`}
                 >
-                  <div className="flex items-center justify-between gap-2 text-xs text-[#5A6E72] dark:text-slate-400">
-                    <span className="font-mono font-semibold text-[#0F353A] dark:text-slate-200">
+                  <div className="flex items-center justify-between gap-2 text-xs text-[#475569] dark:text-slate-400">
+                    <span className="font-mono font-bold text-[#0B2545] dark:text-amber-300">
                       {cluster.clusterCode}
                     </span>
                     <ReviewStateText decision={cluster.reviewDecision} />
                   </div>
-                  <div className="mt-1.5 text-sm font-bold text-[#0F353A] dark:text-slate-100">
+                  <div className="mt-1.5 text-sm font-bold text-[#0B2545] dark:text-slate-100">
                     {cluster.title}
                   </div>
-                  <div className="mt-1.5 text-xs text-[#5A6E72] dark:text-slate-400">
+                  <div className="mt-1 text-xs text-[#475569] dark:text-slate-400">
                     {cluster.district} · {cluster.affectedBlocks.join(', ')}
                   </div>
-                  <div className="mt-3 flex items-center justify-between border-t border-[#EAE5D8] pt-2.5 font-mono text-xs text-[#5A6E72] tabular-nums dark:border-[#1E3B42] dark:text-slate-400">
+                  <div className="mt-3 flex items-center justify-between border-t border-[#E2DDD2] pt-2.5 font-mono text-[11px] text-[#475569] tabular-nums dark:border-[#1D3250] dark:text-slate-400">
                     <span>{cluster.ticketCount} tickets</span>
-                    <span>{cluster.nearDuplicateCount} near-dups</span>
-                    <span className="font-semibold text-[#B54747] dark:text-rose-400">
+                    <span>{Math.round(cluster.confidenceScore * 100)}% conf.</span>
+                    <span className="font-bold text-[#B91C1C] dark:text-rose-400">
                       {cluster.repeatRatePct}% reopen
                     </span>
                   </div>
@@ -401,104 +511,139 @@ export const ClustersView: React.FC<ClustersViewProps> = ({
             })}
           </div>
 
-          {/* Right Detail Workbench */}
+          {/* Right Detail Workbench: Modules C & F */}
           {activeCluster && (
-            <div className="civic-card space-y-6 rounded-2xl p-6 sm:p-7 lg:col-span-8">
+            <div className="civic-card space-y-6 rounded-xl p-6 sm:p-7 lg:col-span-8">
               {errorMsg && (
                 <div
                   role="alert"
-                  className="rounded-md border border-[#B54747]/40 bg-red-50 px-4 py-3 text-xs font-medium text-[#B54747] dark:bg-red-950/30 dark:text-rose-300"
+                  className="rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-xs font-medium text-[#B91C1C] dark:bg-red-950/30 dark:text-rose-300"
                 >
                   {errorMsg}
                 </div>
               )}
 
+              {successMsg && (
+                <div className="rounded-lg border border-emerald-300 bg-emerald-50 px-4 py-3 text-xs font-semibold text-[#15803D] dark:bg-emerald-950/30 dark:text-emerald-300">
+                  {successMsg}
+                </div>
+              )}
+
               {/* Header */}
-              <div className="border-b border-slate-200 pb-5 dark:border-slate-800">
-                <div className="flex flex-wrap items-center gap-2 text-xs text-[#667987] dark:text-slate-400">
-                  <span className="font-mono font-semibold text-[#153653] dark:text-sky-300">
-                    {activeCluster.clusterCode}
-                  </span>
-                  <span aria-hidden="true">·</span>
-                  <span>{activeCluster.department}</span>
-                  <span aria-hidden="true">·</span>
-                  <span>
-                    {activeCluster.district} ({activeCluster.affectedBlocks.join(', ')})
+              <div className="border-b border-[#E2DDD2] pb-5 dark:border-[#1D3250]">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#475569] dark:text-slate-400">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-mono font-bold text-[#0B2545] dark:text-amber-300">
+                      {activeCluster.clusterCode}
+                    </span>
+                    <span aria-hidden="true">·</span>
+                    <span className="font-semibold text-[#0F172A] dark:text-slate-200">
+                      {activeCluster.department}
+                    </span>
+                    <span aria-hidden="true">·</span>
+                    <span>
+                      {activeCluster.district} ({activeCluster.affectedBlocks.join(', ')})
+                    </span>
+                  </div>
+
+                  <span className="font-mono text-xs font-bold text-[#15803D] dark:text-emerald-300">
+                    AI Confidence: {Math.round(activeCluster.confidenceScore * 100)}%
                   </span>
                 </div>
 
-                <h2 className="mt-2 font-display text-xl font-semibold text-[#153653] dark:text-white">
+                <h2 className="mt-2 font-display text-xl font-extrabold text-[#0B2545] dark:text-white">
                   {activeCluster.title}
                 </h2>
-                <p className="mt-1.5 text-xs font-medium text-[#667987] dark:text-slate-400">
-                  Service Standard: {activeCluster.serviceStandard}
+                <p className="mt-1 text-xs font-medium text-[#475569] dark:text-slate-400">
+                  Taxonomy: {activeCluster.taxonomyCategory} · Service Standard:{' '}
+                  {activeCluster.serviceStandard}
                 </p>
 
-                <div className="mt-4 grid grid-cols-2 gap-4 border-t border-slate-100 pt-4 dark:border-slate-800 sm:grid-cols-4">
+                {activeCluster.overriddenClassification && (
+                  <div className="mt-3 rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs text-amber-950 dark:border-amber-700/60 dark:bg-amber-950/40 dark:text-amber-200">
+                    <span className="font-bold">Officer Override Applied</span> by{' '}
+                    {activeCluster.overriddenClassification.overriddenBy} · Reason:{' '}
+                    {activeCluster.overriddenClassification.reason}
+                  </div>
+                )}
+
+                <div className="mt-4 grid grid-cols-2 gap-4 border-t border-[#E2DDD2] pt-4 dark:border-[#1D3250] sm:grid-cols-4">
                   <div>
-                    <div className="text-[11px] text-[#667987] dark:text-slate-400">
+                    <div className="text-[11px] text-[#475569] dark:text-slate-400">
                       Cluster Tickets
                     </div>
-                    <div className="mt-0.5 font-mono text-lg font-semibold text-[#153653] tabular-nums dark:text-white">
+                    <div className="mt-0.5 font-mono text-lg font-bold text-[#0B2545] tabular-nums dark:text-white">
                       {activeCluster.ticketCount}
                     </div>
                   </div>
                   <div>
-                    <div className="text-[11px] text-[#667987] dark:text-slate-400">
+                    <div className="text-[11px] text-[#475569] dark:text-slate-400">
                       Near-Duplicates
                     </div>
-                    <div className="mt-0.5 font-mono text-lg font-semibold text-[#153653] tabular-nums dark:text-white">
+                    <div className="mt-0.5 font-mono text-lg font-bold text-[#0B2545] tabular-nums dark:text-white">
                       {activeCluster.nearDuplicateCount}
                     </div>
                   </div>
                   <div>
-                    <div className="text-[11px] text-[#667987] dark:text-slate-400">
+                    <div className="text-[11px] text-[#475569] dark:text-slate-400">
                       30-Day Reopen Rate
                     </div>
-                    <div className="mt-0.5 font-mono text-lg font-semibold text-[#D99A2B] tabular-nums">
+                    <div className="mt-0.5 font-mono text-lg font-bold text-[#B91C1C] tabular-nums dark:text-rose-400">
                       {activeCluster.repeatRatePct}%
                     </div>
                   </div>
                   <div>
-                    <div className="text-[11px] text-[#667987] dark:text-slate-400">
+                    <div className="text-[11px] text-[#475569] dark:text-slate-400">
                       Paper SLA Closure
                     </div>
-                    <div className="mt-0.5 font-mono text-lg font-semibold text-[#263746] tabular-nums dark:text-slate-200">
+                    <div className="mt-0.5 font-mono text-lg font-bold text-[#0F172A] tabular-nums dark:text-slate-200">
                       {activeCluster.paperClosureRatePct}%
                     </div>
                   </div>
                 </div>
               </div>
 
-              {/* Graph 9: Root Cause Evidence Contribution Bars + Hypothesis */}
+              {/* Root Cause Hypothesis, Evidence Signals & Alternative Explanations */}
               <div className="space-y-4">
                 <div>
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h3 className="text-sm font-bold text-[#0F353A] dark:text-slate-100">
-                      Explainable Root-Cause Hypothesis &amp; Signal Evidence (Graph 9)
+                    <h3 className="text-sm font-bold text-[#0B2545] dark:text-slate-100">
+                      Module C · Root-Cause Hypothesis &amp; Supporting Evidence
                     </h3>
-                    {language.code !== 'en' && (
-                      <button
-                        type="button"
-                        disabled={translatingId === activeCluster.id}
-                        onClick={() => void handleTranslateCluster()}
-                        className="inline-flex items-center gap-1.5 rounded-xl border border-[#DDD7C8] bg-[#FAF8F3] px-3 py-1.5 text-xs font-semibold text-[#0F353A] transition-colors hover:bg-[#EFECE3] disabled:opacity-60 dark:border-[#24434A] dark:bg-[#0D2126] dark:text-teal-200"
-                      >
-                        {translatingId === activeCluster.id ? (
-                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                        ) : (
-                          <Languages className="h-3.5 w-3.5 text-[#1B6B46]" />
-                        )}
-                        <span>Translate to {language.nativeName}</span>
-                      </button>
-                    )}
+                    <div className="flex items-center gap-2">
+                      {onOverrideClassification && (
+                        <button
+                          type="button"
+                          onClick={handleOpenOverride}
+                          className="inline-flex items-center gap-1 rounded-lg border border-[#D97706]/50 bg-amber-50 px-3 py-1.5 text-xs font-bold text-[#B45309] hover:bg-amber-100 dark:bg-amber-950/40 dark:text-amber-300"
+                        >
+                          <Edit3 className="h-3.5 w-3.5" />
+                          <span>Override AI Classification</span>
+                        </button>
+                      )}
+                      {language.code !== 'en' && (
+                        <button
+                          type="button"
+                          disabled={translatingId === activeCluster.id}
+                          onClick={() => void handleTranslateCluster()}
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-[#CBD5E1] bg-[#FAF8F3] px-3 py-1.5 text-xs font-semibold text-[#0B2545] hover:bg-[#EFECE3] disabled:opacity-60"
+                        >
+                          {translatingId === activeCluster.id ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          ) : (
+                            <Languages className="h-3.5 w-3.5 text-[#15803D]" />
+                          )}
+                          <span>Translate to {language.nativeName}</span>
+                        </button>
+                      )}
+                    </div>
                   </div>
-                  <p className="mt-2 text-sm leading-relaxed text-[#142A2E] dark:text-slate-300">
+                  <p className="mt-2 text-sm leading-relaxed text-[#0F172A] dark:text-slate-200">
                     {activeCluster.rootCauseHypothesis}
                   </p>
                   {translatedHypothesis[activeCluster.id] && (
-                    <div className="civic-callout-warm mt-3 rounded-xl p-3.5 text-xs leading-relaxed text-[#142A2E] dark:text-slate-200">
-                      <div className="mb-1 text-[11px] font-bold text-[#1B6B46] dark:text-emerald-300">
+                    <div className="civic-callout-warm mt-3 rounded-lg p-3.5 text-xs leading-relaxed text-[#0F172A] dark:text-slate-200">
+                      <div className="mb-1 text-[11px] font-bold text-[#15803D] dark:text-emerald-300">
                         {language.nativeName} ({language.englishName})
                       </div>
                       <div className="whitespace-pre-wrap">
@@ -508,26 +653,108 @@ export const ClustersView: React.FC<ClustersViewProps> = ({
                   )}
                 </div>
 
-                <div className="rounded-xl border border-[#E5E0D5] bg-[#FAF8F3] p-4 dark:border-[#1E3B42] dark:bg-[#0D2126]/80">
-                  <div className="flex items-center justify-between text-[11px] font-semibold text-[#5A6E72] dark:text-slate-400">
-                    <span>RELATIVE SIGNAL CONTRIBUTION BREAKDOWN (EXPLAINABILITY)</span>
-                    <span className="font-mono text-[#D9823B]">ILLUSTRATIVE HEURISTIC WEIGHTS</span>
+                {/* Officer Override Form */}
+                {showOverrideForm && (
+                  <form
+                    onSubmit={handleSaveOverride}
+                    className="space-y-3 rounded-xl border border-[#D97706]/50 bg-[#FAF8F3] p-4 dark:border-amber-700/60 dark:bg-[#13253F]"
+                  >
+                    <div className="text-xs font-bold text-[#0B2545] dark:text-amber-300">
+                      Human Classification &amp; Root-Cause Override (Audited as HUMAN_OVERRIDE)
+                    </div>
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      <div>
+                        <label className="mb-1 block text-[11px] font-semibold">
+                          Responsible Department
+                        </label>
+                        <input
+                          type="text"
+                          required
+                          value={overrideDept}
+                          onChange={(e) => setOverrideDept(e.target.value)}
+                          className="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-1.5 text-xs dark:border-[#1D3250] dark:bg-[#091322] dark:text-white"
+                        />
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-[11px] font-semibold">
+                          Taxonomy Category
+                        </label>
+                        <input
+                          type="text"
+                          required
+                          value={overrideCategory}
+                          onChange={(e) => setOverrideCategory(e.target.value)}
+                          className="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-1.5 text-xs dark:border-[#1D3250] dark:bg-[#091322] dark:text-white"
+                        />
+                      </div>
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-[11px] font-semibold">
+                        Corrected Root-Cause Hypothesis
+                      </label>
+                      <textarea
+                        rows={2}
+                        required
+                        value={overrideHypothesis}
+                        onChange={(e) => setOverrideHypothesis(e.target.value)}
+                        className="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-1.5 text-xs dark:border-[#1D3250] dark:bg-[#091322] dark:text-white"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-[11px] font-semibold">
+                        Officer Override Justification
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        value={overrideReason}
+                        onChange={(e) => setOverrideReason(e.target.value)}
+                        placeholder="e.g., Field inspection showed supply timing rather than pump failure..."
+                        className="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-1.5 text-xs dark:border-[#1D3250] dark:bg-[#091322] dark:text-white"
+                      />
+                    </div>
+                    <div className="flex justify-end gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setShowOverrideForm(false)}
+                        className="rounded-lg border border-[#CBD5E1] bg-white px-3 py-1.5 text-xs font-semibold"
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="submit"
+                        disabled={busyAction === 'override'}
+                        className="rounded-lg bg-[#0B2545] px-4 py-1.5 text-xs font-bold text-white hover:bg-[#13315C] disabled:opacity-50"
+                      >
+                        {busyAction === 'override' ? 'Saving...' : 'Commit Override'}
+                      </button>
+                    </div>
+                  </form>
+                )}
+
+                {/* Signal Contribution Breakdown */}
+                <div className="rounded-xl border border-[#E2DDD2] bg-[#FAF8F3] p-4 dark:border-[#1D3250] dark:bg-[#091322]">
+                  <div className="flex items-center justify-between text-[11px] font-bold text-[#475569] dark:text-slate-400">
+                    <span>EVIDENCE SIGNAL CONTRIBUTION</span>
+                    <span className="font-mono text-[#B45309] dark:text-amber-300">
+                      AI CONFIDENCE: {Math.round(activeCluster.confidenceScore * 100)}%
+                    </span>
                   </div>
-                  <div className="mt-3 space-y-3">
+                  <div className="mt-3 space-y-2.5">
                     {signalContributions.map((item, idx) => (
                       <div key={idx} className="space-y-1">
                         <div className="flex items-start justify-between gap-3 text-xs">
-                          <span className="text-[#142A2E] dark:text-slate-200">
-                            <span className="mr-1.5 font-mono text-[#5A6E72]">0{idx + 1}.</span>
+                          <span className="text-[#0F172A] dark:text-slate-200">
+                            <span className="mr-1.5 font-mono text-[#64748B]">0{idx + 1}.</span>
                             {item.signal}
                           </span>
-                          <span className="shrink-0 font-mono font-semibold text-[#1B6B46] tabular-nums dark:text-emerald-400">
+                          <span className="shrink-0 font-mono font-bold text-[#0B2545] tabular-nums dark:text-amber-300">
                             {item.weightPct}%
                           </span>
                         </div>
-                        <div className="h-2 w-full overflow-hidden rounded-full bg-[#E5E0D5] dark:bg-[#1E3B42]">
+                        <div className="h-2 w-full overflow-hidden rounded bg-[#E2DDD2] dark:bg-[#1D3250]">
                           <div
-                            className="h-full rounded-full bg-gradient-to-r from-[#0F353A] to-[#1B6B46] dark:from-teal-500 dark:to-emerald-400"
+                            className="h-full bg-[#0B2545] dark:bg-[#D97706]"
                             style={{ width: `${Math.min(100, item.weightPct * 1.8)}%` }}
                           />
                         </div>
@@ -535,24 +762,130 @@ export const ClustersView: React.FC<ClustersViewProps> = ({
                     ))}
                   </div>
                 </div>
+
+                {/* Alternative Explanations */}
+                {activeCluster.alternativeExplanations &&
+                  activeCluster.alternativeExplanations.length > 0 && (
+                    <div className="rounded-xl border border-[#E2DDD2] bg-white p-4 dark:border-[#1D3250] dark:bg-[#0F1D32]">
+                      <div className="text-[11px] font-bold tracking-wider text-[#0B2545] uppercase dark:text-amber-300">
+                        Alternative Explanations Evaluated (Competing Hypotheses)
+                      </div>
+                      <div className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-2">
+                        {activeCluster.alternativeExplanations.map((alt, i) => (
+                          <div
+                            key={i}
+                            className="rounded-lg border border-[#E2DDD2] bg-[#FAF8F3] p-3 text-xs dark:border-[#1D3250] dark:bg-[#091322]"
+                          >
+                            <div className="flex items-center justify-between gap-2 font-bold text-[#0B2545] dark:text-white">
+                              <span>{alt.hypothesis}</span>
+                              <span className="font-mono text-[#B45309] tabular-nums dark:text-amber-300">
+                                {alt.likelihoodPct}%
+                              </span>
+                            </div>
+                            <p className="mt-1 leading-relaxed text-[#475569] dark:text-slate-400">
+                              {alt.reason}
+                            </p>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+              </div>
+
+              {/* Module F: Structured AI Recommendation Center */}
+              <div className="rounded-xl border-2 border-[#0B2545]/25 bg-[#FAF8F3] p-5 dark:border-[#243C61] dark:bg-[#091322]">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E2DDD2] pb-3 dark:border-[#1D3250]">
+                  <div>
+                    <div className="font-mono text-[10px] font-bold text-[#B45309] uppercase dark:text-amber-300">
+                      Module F · AI Preventive Recommendation Specification
+                    </div>
+                    <h3 className="mt-0.5 font-display text-base font-bold text-[#0B2545] dark:text-white">
+                      {activeCluster.intervention.title}
+                    </h3>
+                  </div>
+                  <span
+                    className={`font-mono text-xs font-bold uppercase ${
+                      activeCluster.suggestedPriority === 'critical'
+                        ? 'text-[#B91C1C]'
+                        : activeCluster.suggestedPriority === 'high'
+                          ? 'text-[#B45309]'
+                          : 'text-[#0B2545] dark:text-sky-300'
+                    }`}
+                  >
+                    Priority: {activeCluster.suggestedPriority}
+                  </span>
+                </div>
+
+                <dl className="mt-4 grid grid-cols-1 gap-3 text-xs sm:grid-cols-2">
+                  <div>
+                    <dt className="font-bold text-[#475569] dark:text-slate-400">
+                      Responsible Department
+                    </dt>
+                    <dd className="mt-0.5 font-semibold text-[#0B2545] dark:text-white">
+                      {activeCluster.department} ({activeCluster.intervention.ownerRole})
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="font-bold text-[#475569] dark:text-slate-400">
+                      Expected Outcome
+                    </dt>
+                    <dd className="mt-0.5 font-semibold text-[#15803D] dark:text-emerald-300">
+                      Estimated -{activeCluster.intervention.expectedRepeatReductionPct}% 30-day repeat complaints
+                    </dd>
+                  </div>
+                  <div className="sm:col-span-2">
+                    <dt className="font-bold text-[#475569] dark:text-slate-400">
+                      Recommended Preventive Action
+                    </dt>
+                    <dd className="mt-0.5 leading-relaxed text-[#0F172A] dark:text-slate-200">
+                      {activeCluster.recommendedIntervention}
+                    </dd>
+                  </div>
+                  <div className="sm:col-span-2">
+                    <dt className="font-bold text-[#475569] dark:text-slate-400">
+                      Verification Requirements (Before Closure Sign-Off)
+                    </dt>
+                    <dd className="mt-0.5 leading-relaxed text-[#0F172A] dark:text-slate-200">
+                      {activeCluster.verificationRequirements}
+                    </dd>
+                  </div>
+                </dl>
+
+                {onCreateInterventionFromCluster && (
+                  <div className="mt-4 flex justify-end border-t border-[#E2DDD2] pt-3 dark:border-[#1D3250]">
+                    <button
+                      type="button"
+                      disabled={busyAction !== null}
+                      onClick={() => void handleSendToActionCenter()}
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-[#0B2545] px-4 py-2 text-xs font-bold text-white hover:bg-[#13315C] disabled:opacity-50 dark:bg-[#15803D]"
+                    >
+                      {busyAction === 'create-intervention' ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <Send className="h-3.5 w-3.5" />
+                      )}
+                      <span>Approve &amp; Assign to Government Action Center</span>
+                    </button>
+                  </div>
+                )}
               </div>
 
               {/* De-identified Bilingual Evidence */}
-              <div className="border-t border-slate-200 pt-5 dark:border-slate-800">
+              <div className="border-t border-[#E2DDD2] pt-5 dark:border-[#1D3250]">
                 <div className="flex items-center justify-between">
-                  <h3 className="text-sm font-semibold text-[#153653] dark:text-slate-100">
+                  <h3 className="text-sm font-bold text-[#0B2545] dark:text-slate-100">
                     De-Identified Grievance Evidence (Hindi / English)
                   </h3>
-                  <span className="text-xs text-[#667987] dark:text-slate-400">
+                  <span className="text-xs text-[#475569] dark:text-slate-400">
                     PII masked prior to review
                   </span>
                 </div>
 
-                <div className="mt-3 divide-y divide-slate-200 rounded-md border border-slate-200 bg-[#F4F7FA] dark:divide-slate-800 dark:border-slate-800 dark:bg-slate-900/60">
+                <div className="mt-3 divide-y divide-[#E2DDD2] rounded-lg border border-[#E2DDD2] bg-[#FAF8F3] dark:divide-[#1D3250] dark:border-[#1D3250] dark:bg-[#091322]">
                   {activeCluster.samples.map((sample) => (
                     <div key={sample.ticketId} className="p-4">
-                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#667987] dark:text-slate-400">
-                        <span className="font-mono font-medium text-[#153653] dark:text-slate-200">
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#475569] dark:text-slate-400">
+                        <span className="font-mono font-bold text-[#0B2545] dark:text-slate-200">
                           {sample.ticketId} · {sample.block} · {sample.language}
                         </span>
                         <span className="font-mono tabular-nums">
@@ -560,10 +893,10 @@ export const ClustersView: React.FC<ClustersViewProps> = ({
                           {sample.nearDuplicateGroupSize} near-dups · {sample.filedAt}
                         </span>
                       </div>
-                      <p className="mt-2 text-sm leading-relaxed text-[#263746] dark:text-slate-100">
+                      <p className="mt-2 text-sm leading-relaxed text-[#0F172A] dark:text-slate-100">
                         {sample.redactedText}
                       </p>
-                      <p className="mt-1.5 text-xs italic text-[#667987] dark:text-slate-400">
+                      <p className="mt-1.5 text-xs italic text-[#475569] dark:text-slate-400">
                         English summary: {sample.englishGloss}
                       </p>
                     </div>
@@ -571,13 +904,13 @@ export const ClustersView: React.FC<ClustersViewProps> = ({
                 </div>
               </div>
 
-              {/* Officer Feedback Loop */}
-              <div className="border-t border-slate-200 pt-5 dark:border-slate-800">
+              {/* Officer Verification & Feedback Loop */}
+              <div className="border-t border-[#E2DDD2] pt-5 dark:border-[#1D3250]">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h3 className="text-sm font-semibold text-[#153653] dark:text-slate-100">
+                  <h3 className="text-sm font-bold text-[#0B2545] dark:text-slate-100">
                     Officer Root-Cause Verification &amp; Feedback Loop
                   </h3>
-                  <div className="text-xs text-[#667987] dark:text-slate-400">
+                  <div className="text-xs text-[#475569] dark:text-slate-400">
                     Current status:{' '}
                     <ReviewStateText decision={activeCluster.reviewDecision} />
                     {activeCluster.reviewedBy && (
@@ -587,8 +920,8 @@ export const ClustersView: React.FC<ClustersViewProps> = ({
                 </div>
 
                 {activeCluster.officerFeedbackNote && (
-                  <p className="mt-2 rounded-md bg-[#F4F7FA] px-3.5 py-2.5 text-xs text-[#263746] dark:bg-slate-900 dark:text-slate-300">
-                    <span className="font-medium text-[#153653] dark:text-white">
+                  <p className="mt-2 rounded-lg bg-[#FAF8F3] px-3.5 py-2.5 text-xs text-[#0F172A] dark:bg-[#091322] dark:text-slate-300">
+                    <span className="font-bold text-[#0B2545] dark:text-white">
                       Recorded Officer Note:
                     </span>{' '}
                     {activeCluster.officerFeedbackNote}
@@ -601,7 +934,7 @@ export const ClustersView: React.FC<ClustersViewProps> = ({
                     value={feedbackDraft}
                     onChange={(e) => setFeedbackDraft(e.target.value)}
                     placeholder={`Add operational verification or refinement notes as ${actorRole}...`}
-                    className="w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-[#263746] placeholder:text-slate-400 focus:border-[#176B87] focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                    className="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-sm text-[#0F172A] placeholder:text-slate-400 dark:border-[#1D3250] dark:bg-[#091322] dark:text-slate-100"
                   />
 
                   <div className="flex flex-wrap items-center gap-2.5">
@@ -609,7 +942,7 @@ export const ClustersView: React.FC<ClustersViewProps> = ({
                       type="button"
                       disabled={busyAction !== null}
                       onClick={() => handleReview('accepted')}
-                      className="inline-flex items-center gap-1.5 rounded-xl bg-[#1B6B46] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#145338] disabled:opacity-60 whitespace-nowrap"
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-[#15803D] px-4 py-2 text-xs font-bold text-white transition-colors hover:bg-[#166534] disabled:opacity-60 whitespace-nowrap"
                     >
                       {busyAction === 'review-accepted' ? (
                         <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -623,7 +956,7 @@ export const ClustersView: React.FC<ClustersViewProps> = ({
                       type="button"
                       disabled={busyAction !== null}
                       onClick={() => handleReview('refined')}
-                      className="inline-flex items-center gap-1.5 rounded-xl border border-[#DDD7C8] bg-white px-3.5 py-2 text-xs font-semibold text-[#142A2E] transition-colors hover:bg-[#F7F5EE] disabled:opacity-60 dark:border-[#24434A] dark:bg-[#0D2126] dark:text-slate-200 whitespace-nowrap"
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-[#CBD5E1] bg-white px-3.5 py-2 text-xs font-bold text-[#0B2545] transition-colors hover:bg-[#FAF8F3] disabled:opacity-60 dark:border-[#1D3250] dark:bg-[#091322] dark:text-slate-200 whitespace-nowrap"
                     >
                       {busyAction === 'review-refined' ? (
                         <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -637,7 +970,7 @@ export const ClustersView: React.FC<ClustersViewProps> = ({
                       type="button"
                       disabled={busyAction !== null}
                       onClick={() => handleReview('rejected')}
-                      className="inline-flex items-center gap-1.5 rounded-xl border border-[#B54747]/40 bg-white px-3.5 py-2 text-xs font-semibold text-[#B54747] transition-colors hover:bg-red-50 disabled:opacity-60 dark:bg-[#0D2126] dark:text-rose-400 whitespace-nowrap"
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-red-300 bg-white px-3.5 py-2 text-xs font-bold text-[#B91C1C] transition-colors hover:bg-red-50 disabled:opacity-60 dark:bg-[#091322] dark:text-rose-400 whitespace-nowrap"
                     >
                       {busyAction === 'review-rejected' ? (
                         <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -651,7 +984,7 @@ export const ClustersView: React.FC<ClustersViewProps> = ({
                       type="button"
                       disabled={busyAction !== null}
                       onClick={handleGenerateBrief}
-                      className="ml-auto inline-flex items-center gap-1.5 rounded-xl border border-[#0F353A]/30 bg-[#0F353A]/8 px-4 py-2 text-xs font-semibold text-[#0F353A] transition-colors hover:bg-[#0F353A]/15 disabled:opacity-60 dark:border-teal-500/40 dark:bg-teal-950/40 dark:text-teal-200 whitespace-nowrap"
+                      className="ml-auto inline-flex items-center gap-1.5 rounded-lg border border-[#0B2545]/30 bg-[#FAF8F3] px-4 py-2 text-xs font-bold text-[#0B2545] transition-colors hover:bg-[#EFECE3] disabled:opacity-60 dark:border-amber-400/40 dark:bg-[#13253F] dark:text-amber-300 whitespace-nowrap"
                     >
                       {busyAction === 'brief' ? (
                         <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -664,52 +997,24 @@ export const ClustersView: React.FC<ClustersViewProps> = ({
                 </div>
 
                 {activeCluster.aiPreventiveMemo && (
-                  <div className="mt-4 rounded-md border border-slate-200 bg-[#F4F7FA] p-4 dark:border-slate-700 dark:bg-slate-900">
-                    <div className="text-xs font-semibold text-[#153653] dark:text-slate-100">
+                  <div className="mt-4 rounded-lg border border-[#E2DDD2] bg-[#FAF8F3] p-4 dark:border-[#1D3250] dark:bg-[#091322]">
+                    <div className="text-xs font-bold text-[#0B2545] dark:text-slate-100">
                       Advisory Bilingual Preventive Action Brief
                     </div>
-                    <pre className="mt-2 whitespace-pre-wrap font-sans text-xs leading-relaxed text-[#263746] dark:text-slate-300">
+                    <pre className="mt-2 whitespace-pre-wrap font-sans text-xs leading-relaxed text-[#0F172A] dark:text-slate-300">
                       {activeCluster.aiPreventiveMemo}
                     </pre>
                   </div>
                 )}
               </div>
 
-              {/* Preventive Intervention Action Closure Tracker */}
-              <div className="border-t border-slate-200 pt-5 dark:border-slate-800">
+              {/* Quick Cluster-Level Intervention Status */}
+              <div className="border-t border-[#E2DDD2] pt-5 dark:border-[#1D3250]">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h3 className="text-sm font-semibold text-[#153653] dark:text-slate-100">
-                    Preventive Intervention &amp; Action Closure
+                  <h3 className="text-sm font-bold text-[#0B2545] dark:text-slate-100">
+                    Cluster Quick Status Update
                   </h3>
                   <InterventionStateText status={activeCluster.intervention.status} />
-                </div>
-
-                <p className="mt-2 text-sm font-medium text-[#263746] dark:text-slate-200">
-                  {activeCluster.intervention.title}
-                </p>
-                <p className="mt-1 text-xs leading-relaxed text-[#667987] dark:text-slate-400">
-                  {activeCluster.recommendedIntervention}
-                </p>
-
-                <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[#667987] dark:text-slate-400">
-                  <span>Owner: {activeCluster.intervention.ownerRole}</span>
-                  <span aria-hidden="true">·</span>
-                  <span className="font-mono">
-                    Ref: {activeCluster.intervention.serviceStandardRef}
-                  </span>
-                  <span aria-hidden="true">·</span>
-                  <span className="font-mono tabular-nums">
-                    Target Due: {activeCluster.intervention.dueDate}
-                  </span>
-                  {activeCluster.intervention.postActionRepeatDeltaPct !== undefined && (
-                    <>
-                      <span aria-hidden="true">·</span>
-                      <span className="font-mono font-medium text-[#287A59] tabular-nums dark:text-emerald-400">
-                        Observed Repeat Delta:{' '}
-                        {activeCluster.intervention.postActionRepeatDeltaPct}%
-                      </span>
-                    </>
-                  )}
                 </div>
 
                 <div className="mt-3 flex flex-col gap-3 sm:flex-row sm:items-center">
@@ -721,10 +1026,10 @@ export const ClustersView: React.FC<ClustersViewProps> = ({
                       activeCluster.intervention.notes ||
                       'Update field execution progress note...'
                     }
-                    className="flex-1 rounded-md border border-slate-300 bg-white px-3 py-2 text-xs text-[#263746] placeholder:text-slate-400 focus:border-[#176B87] focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                    className="flex-1 rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-xs text-[#0F172A] placeholder:text-slate-400 dark:border-[#1D3250] dark:bg-[#091322] dark:text-slate-100"
                   />
 
-                  <div className="flex items-center gap-1 rounded-md bg-slate-100 p-1 shrink-0 dark:bg-slate-900">
+                  <div className="flex items-center gap-1 rounded-lg border border-[#E2DDD2] bg-[#FAF8F3] p-1 shrink-0 dark:border-[#1D3250] dark:bg-[#091322]">
                     {(
                       [
                         { id: 'proposed', label: 'Proposed' },
@@ -737,10 +1042,10 @@ export const ClustersView: React.FC<ClustersViewProps> = ({
                         type="button"
                         disabled={busyAction !== null}
                         onClick={() => handleInterventionStatus(st.id)}
-                        className={`rounded px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
+                        className={`rounded px-2.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
                           activeCluster.intervention.status === st.id
-                            ? 'bg-white text-[#153653] shadow-xs dark:bg-slate-800 dark:text-white'
-                            : 'text-[#667987] hover:text-[#153653] dark:text-slate-400 dark:hover:text-white'
+                            ? 'bg-[#0B2545] text-white dark:bg-[#D97706]'
+                            : 'text-[#475569] hover:text-[#0B2545] dark:text-slate-400 dark:hover:text-white'
                         }`}
                       >
                         {st.label}

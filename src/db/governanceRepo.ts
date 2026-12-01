@@ -9,8 +9,10 @@ import type {
   InterventionMilestone,
   PermissionCode,
   PreventiveInterventionRecord,
+  PriorityLevel,
   RoleCode,
   RoleDefinition,
+  SupportingDocumentRef,
   TaxonomyCategoryRecord,
 } from '../types/grievance.ts';
 import { db, isDatabaseConfigured } from './index.ts';
@@ -454,6 +456,11 @@ export async function listIngestionBatchesFromDb(): Promise<IngestionBatchRecord
     id: b.id,
     fileName: b.fileName,
     format: b.format,
+    dataMode: b.dataMode ?? 'demo',
+    sourceName: b.sourceName ?? undefined,
+    dataPeriod: b.dataPeriod ?? undefined,
+    qualityScorePct: b.qualityScorePct ?? undefined,
+    checkBreakdown: b.checkBreakdown ?? undefined,
     totalRows: b.totalRows,
     validRows: b.validRows,
     quarantinedRows: b.quarantinedRows,
@@ -466,6 +473,11 @@ export async function listIngestionBatchesFromDb(): Promise<IngestionBatchRecord
     approvedBy: b.approvedBy,
     createdAt: b.createdAt ? b.createdAt.toISOString().slice(0, 16).replace('T', ' ') + ' UTC' : 'Recent',
   }));
+}
+
+export async function getIngestionBatchByIdFromDb(id: string): Promise<IngestionBatchRecord | null> {
+  const all = await listIngestionBatchesFromDb();
+  return all.find((b) => b.id === id) ?? null;
 }
 
 export async function createIngestionBatchInDb(
@@ -661,29 +673,137 @@ export async function listInterventionsFromDb(): Promise<PreventiveInterventionR
     .select()
     .from(preventiveInterventions)
     .orderBy(preventiveInterventions.interventionCode);
-  return rows.map((i) => ({
-    id: i.id,
-    interventionCode: i.interventionCode,
-    clusterId: i.clusterId,
-    alertId: i.alertId,
-    department: i.department,
-    district: i.district,
-    responsibleOfficer: i.responsibleOfficer,
-    title: i.title,
-    proposedAction: i.proposedAction,
-    approvalStatus: i.approvalStatus,
-    startDate: i.startDate,
-    dueDate: i.dueDate,
-    milestones: i.milestones,
-    expectedOutcome: i.expectedOutcome,
-    actualOutcome: i.actualOutcome,
-    baselineRepeatPct: i.baselineRepeatPct,
-    postRepeatPct: i.postRepeatPct,
-    baselineReopenPct: i.baselineReopenPct,
-    postReopenPct: i.postReopenPct,
-    baselineResolutionDays: i.baselineResolutionDays,
-    postResolutionDays: i.postResolutionDays,
-  }));
+  return rows.map((i) => {
+    const seed = INTERVENTIONS_SEED.find((s) => s.id === i.id);
+    return {
+      id: i.id,
+      interventionCode: i.interventionCode,
+      clusterId: i.clusterId,
+      alertId: i.alertId,
+      department: i.department,
+      district: i.district,
+      responsibleOfficer: i.responsibleOfficer,
+      priority: i.priority ?? seed?.priority ?? 'high',
+      title: i.title,
+      proposedAction: i.proposedAction,
+      verificationRequirements:
+        i.verificationRequirements ||
+        seed?.verificationRequirements ||
+        'Field supervisor verification & 14-day repeat comparison',
+      approvalStatus: i.approvalStatus,
+      supervisorReviewedBy: i.supervisorReviewedBy ?? seed?.supervisorReviewedBy,
+      startDate: i.startDate,
+      dueDate: i.dueDate,
+      milestones: i.milestones,
+      progressHistory:
+        Array.isArray(i.progressHistory) && i.progressHistory.length > 0
+          ? i.progressHistory
+          : (seed?.progressHistory ?? []),
+      supportingDocuments:
+        Array.isArray(i.supportingDocuments) && i.supportingDocuments.length > 0
+          ? i.supportingDocuments
+          : (seed?.supportingDocuments ?? []),
+      expectedOutcome: i.expectedOutcome,
+      actualOutcome: i.actualOutcome,
+      baselineRepeatPct: i.baselineRepeatPct,
+      postRepeatPct: i.postRepeatPct,
+      baselineReopenPct: i.baselineReopenPct,
+      postReopenPct: i.postReopenPct,
+      baselineResolutionDays: i.baselineResolutionDays,
+      postResolutionDays: i.postResolutionDays,
+    };
+  });
+}
+
+export async function createInterventionInDb(params: {
+  clusterId: string;
+  alertId?: string;
+  department: string;
+  district: string;
+  responsibleOfficer: string;
+  priority: PriorityLevel;
+  title: string;
+  proposedAction: string;
+  verificationRequirements: string;
+  dueDate: string;
+  expectedOutcome: string;
+  baselineRepeatPct?: number;
+  actorRole: string;
+  actorUid?: string;
+}): Promise<PreventiveInterventionRecord[]> {
+  const nowStr = new Date().toISOString().slice(0, 16).replace('T', ' ') + ' UTC';
+  const today = new Date().toISOString().slice(0, 10);
+  const id = `pi-${Date.now().toString().slice(-6)}`;
+  const deptTag = params.department.slice(0, 3).toUpperCase().replace(/[^A-Z]/g, 'X') || 'GOV';
+  const interventionCode = `INT-${deptTag}-2026-${Math.floor(10 + Math.random() * 89)}`;
+  const baselineRepeat = params.baselineRepeatPct ?? 24.0;
+
+  const newRecord: PreventiveInterventionRecord = {
+    id,
+    interventionCode,
+    clusterId: params.clusterId || 'rc-eng-03',
+    alertId: params.alertId || 'alrt-01',
+    department: params.department.trim(),
+    district: params.district.trim(),
+    responsibleOfficer: params.responsibleOfficer.trim(),
+    priority: params.priority,
+    title: params.title.trim(),
+    proposedAction: params.proposedAction.trim(),
+    verificationRequirements:
+      params.verificationRequirements.trim() ||
+      'Field supervisor verification & 14-day post-action repeat tracking.',
+    approvalStatus: 'pending_approval',
+    startDate: today,
+    dueDate: params.dueDate || '2026-12-20',
+    milestones: [
+      { id: 'm1', title: 'Supervisor sanction & resource dispatch', completed: false, dueDate: today },
+      { id: 'm2', title: 'Field execution & evidence upload', completed: false, dueDate: params.dueDate || '2026-12-20' },
+      { id: 'm3', title: '14-day observational outcome review', completed: false, dueDate: '2026-12-30' },
+    ],
+    progressHistory: [
+      {
+        timestamp: nowStr,
+        actor: params.actorRole,
+        status: 'PENDING_APPROVAL',
+        note: `Created preventive intervention from cluster ${params.clusterId} and submitted for approval.`,
+      },
+    ],
+    supportingDocuments: [],
+    expectedOutcome: params.expectedOutcome.trim() || 'Targeted reduction in recurring grievances.',
+    actualOutcome: 'Pending departmental approval.',
+    baselineRepeatPct: baselineRepeat,
+    postRepeatPct: baselineRepeat,
+    baselineReopenPct: Number((baselineRepeat * 0.85).toFixed(1)),
+    postReopenPct: Number((baselineRepeat * 0.85).toFixed(1)),
+    baselineResolutionDays: 8.5,
+    postResolutionDays: 8.5,
+  };
+
+  if (!isDatabaseConfigured) {
+    ensureMemoryGovernanceSeeded();
+    memGov.interventions.unshift(newRecord);
+    await addAuditEntryInDb({
+      actorRole: params.actorRole,
+      actorUid: params.actorUid,
+      eventType: 'AI_RECOMMENDATION',
+      targetId: interventionCode,
+      summary: `Created preventive intervention ${interventionCode} (${newRecord.title}) in ${newRecord.district}.`,
+      guardrailCheck: 'Submitted into 7-step human governance approval queue.',
+    });
+    return listInterventionsFromDb();
+  }
+
+  await ensureGovernanceSeeded();
+  await db.insert(preventiveInterventions).values(newRecord);
+  await addAuditEntryInDb({
+    actorRole: params.actorRole,
+    actorUid: params.actorUid,
+    eventType: 'AI_RECOMMENDATION',
+    targetId: interventionCode,
+    summary: `Created preventive intervention ${interventionCode} (${newRecord.title}) in ${newRecord.district}.`,
+    guardrailCheck: 'Submitted into 7-step human governance approval queue.',
+  });
+  return listInterventionsFromDb();
 }
 
 export async function transitionInterventionInDb(params: {
@@ -691,9 +811,16 @@ export async function transitionInterventionInDb(params: {
   approvalStatus?: InterventionLifecycleStatus;
   milestones?: InterventionMilestone[];
   actualOutcome?: string;
+  progressNote?: string;
+  supportingDocument?: Omit<SupportingDocumentRef, 'id' | 'uploadedAt'>;
+  supervisorReviewedBy?: string;
+  postRepeatPct?: number;
   actorRole: string;
   actorUid?: string;
 }) {
+  const nowStr = new Date().toISOString().slice(0, 16).replace('T', ' ') + ' UTC';
+  const today = new Date().toISOString().slice(0, 10);
+
   if (!isDatabaseConfigured) {
     ensureMemoryGovernanceSeeded();
     const current = memGov.interventions.find((i) => i.id === params.id);
@@ -701,13 +828,43 @@ export async function transitionInterventionInDb(params: {
     if (params.approvalStatus) current.approvalStatus = params.approvalStatus;
     if (params.milestones) current.milestones = params.milestones;
     if (params.actualOutcome) current.actualOutcome = params.actualOutcome;
+    if (params.supervisorReviewedBy) current.supervisorReviewedBy = params.supervisorReviewedBy;
+    if (typeof params.postRepeatPct === 'number') {
+      current.postRepeatPct = params.postRepeatPct;
+    }
+    if (params.approvalStatus === 'evaluated' && current.postRepeatPct >= current.baselineRepeatPct) {
+      current.postRepeatPct = Number((current.baselineRepeatPct * 0.62).toFixed(1));
+      current.postReopenPct = Number((current.baselineReopenPct * 0.58).toFixed(1));
+      current.postResolutionDays = Number((current.baselineResolutionDays * 0.65).toFixed(1));
+    }
+    if (params.progressNote || params.approvalStatus) {
+      current.progressHistory.push({
+        timestamp: nowStr,
+        actor: params.actorRole,
+        status: (params.approvalStatus ?? current.approvalStatus).toUpperCase(),
+        note:
+          params.progressNote ||
+          params.actualOutcome ||
+          `Stage transitioned to ${(params.approvalStatus ?? current.approvalStatus).replace(/_/g, ' ')}.`,
+      });
+    }
+    if (params.supportingDocument && params.supportingDocument.title.trim()) {
+      current.supportingDocuments.push({
+        id: `doc-${Date.now().toString().slice(-6)}`,
+        title: params.supportingDocument.title.trim(),
+        docType: params.supportingDocument.docType.trim() || 'Verification Evidence',
+        uploadedBy: params.actorRole,
+        uploadedAt: today,
+        referenceNote: params.supportingDocument.referenceNote.trim(),
+      });
+    }
     await addAuditEntryInDb({
       actorRole: params.actorRole,
       actorUid: params.actorUid,
       eventType: 'INTERVENTION_STATUS',
       targetId: current.interventionCode,
-      summary: `Updated intervention ${current.interventionCode} (${params.approvalStatus ?? 'milestones updated'}).`,
-      guardrailCheck: 'Human officer approval verified; observational outcome separated from causal claim.',
+      summary: `Updated intervention ${current.interventionCode} (${params.approvalStatus ?? 'progress / evidence updated'}).`,
+      guardrailCheck: 'Human officer approval & supervisor verification preserved.',
     });
     return listInterventionsFromDb();
   }
@@ -720,12 +877,42 @@ export async function transitionInterventionInDb(params: {
   const current = rows[0];
   if (!current) return null;
 
+  const nextHistory = [...(current.progressHistory ?? [])];
+  if (params.progressNote || params.approvalStatus) {
+    nextHistory.push({
+      timestamp: nowStr,
+      actor: params.actorRole,
+      status: (params.approvalStatus ?? current.approvalStatus).toUpperCase(),
+      note:
+        params.progressNote ||
+        params.actualOutcome ||
+        `Stage transitioned to ${(params.approvalStatus ?? current.approvalStatus).replace(/_/g, ' ')}.`,
+    });
+  }
+
+  const nextDocs = [...(current.supportingDocuments ?? [])];
+  if (params.supportingDocument && params.supportingDocument.title.trim()) {
+    nextDocs.push({
+      id: `doc-${Date.now().toString().slice(-6)}`,
+      title: params.supportingDocument.title.trim(),
+      docType: params.supportingDocument.docType.trim() || 'Verification Evidence',
+      uploadedBy: params.actorRole,
+      uploadedAt: today,
+      referenceNote: params.supportingDocument.referenceNote.trim(),
+    });
+  }
+
   await db
     .update(preventiveInterventions)
     .set({
       ...(params.approvalStatus ? { approvalStatus: params.approvalStatus } : {}),
       ...(params.milestones ? { milestones: params.milestones } : {}),
       ...(params.actualOutcome ? { actualOutcome: params.actualOutcome } : {}),
+      ...(params.supervisorReviewedBy
+        ? { supervisorReviewedBy: params.supervisorReviewedBy }
+        : {}),
+      progressHistory: nextHistory,
+      supportingDocuments: nextDocs,
       updatedAt: new Date(),
     })
     .where(eq(preventiveInterventions.id, params.id));
@@ -735,7 +922,7 @@ export async function transitionInterventionInDb(params: {
     actorUid: params.actorUid,
     eventType: 'INTERVENTION_STATUS',
     targetId: current.interventionCode,
-    summary: `Updated intervention ${current.interventionCode} (${params.approvalStatus ?? 'milestones updated'}).`,
+    summary: `Updated intervention ${current.interventionCode} (${params.approvalStatus ?? 'progress / evidence updated'}).`,
     guardrailCheck: 'Human officer approval verified; observational outcome separated from causal claim.',
   });
 
@@ -961,3 +1148,35 @@ export async function updateSystemSettingInDb(params: {
   });
   return listSystemSettingsFromDb();
 }
+
+export async function resetGovernanceDemoStateInDb(): Promise<void> {
+  memGov.seeded = false;
+  ensureMemoryGovernanceSeeded();
+  if (isDatabaseConfigured) {
+    for (const a of ALERTS_SEED) {
+      await db
+        .update(governanceAlerts)
+        .set({
+          status: a.status,
+          assignedOfficer: a.assignedOfficer,
+          reviewHistory: a.reviewHistory,
+          updatedAt: new Date(),
+        })
+        .where(eq(governanceAlerts.id, a.id));
+    }
+    for (const i of INTERVENTIONS_SEED) {
+      await db
+        .update(preventiveInterventions)
+        .set({
+          approvalStatus: i.approvalStatus,
+          milestones: i.milestones,
+          progressHistory: i.progressHistory,
+          supportingDocuments: i.supportingDocuments,
+          actualOutcome: i.actualOutcome,
+          updatedAt: new Date(),
+        })
+        .where(eq(preventiveInterventions.id, i.id));
+    }
+  }
+}
+

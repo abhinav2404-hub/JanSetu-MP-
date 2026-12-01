@@ -26,25 +26,33 @@ export function ChartCardFrame<T>({
   const [showTable, setShowTable] = useState(false);
 
   return (
-    <section className="civic-card rounded-2xl p-6">
-      <div className="flex flex-col justify-between gap-3 border-b border-[#E5E0D5] pb-4 dark:border-[#1E3B42] sm:flex-row sm:items-start">
+    <section className="civic-card rounded-xl p-6">
+      <div className="flex flex-col justify-between gap-3 border-b border-[#E2DDD2] pb-4 dark:border-[#1D3250] sm:flex-row sm:items-start">
         <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2 text-[11px] font-medium text-[#5A6E72] dark:text-slate-400">
-            <span className="font-mono font-semibold text-[#1B6B46] dark:text-emerald-300">
+          <div className="flex flex-wrap items-center gap-2 text-[11px] font-medium text-[#475569] dark:text-slate-400">
+            <span className="font-mono font-semibold text-[#0B2545] dark:text-amber-300">
               {contract?.metricId ?? 'METRIC'}
             </span>
             <span aria-hidden="true">·</span>
             <span>{contract?.definitionVersion ?? 'v2.1'}</span>
             <span aria-hidden="true">·</span>
-            <span className="font-semibold text-[#D9823B]">
-              ILLUSTRATIVE DEMO DATA — NOT LIVE GOVERNMENT DATA
+            <span
+              className={`font-mono font-bold ${
+                contract?.isDemoData === false
+                  ? 'text-[#15803D] dark:text-emerald-300'
+                  : 'text-[#B45309] dark:text-amber-300'
+              }`}
+            >
+              {contract?.isDemoData === false
+                ? 'REAL DATA MODE — VALIDATED BATCH'
+                : 'DEMO MODE — SYNTHETIC DATA'}
             </span>
           </div>
-          <h3 className="mt-1 font-display text-base font-bold text-[#0F353A] dark:text-slate-100">
+          <h3 className="mt-1 font-display text-base font-bold text-[#0B2545] dark:text-slate-100">
             {contract?.metricName ?? 'Loading Metric...'}
           </h3>
           {contract && (
-            <p className="mt-0.5 text-xs text-[#5A6E72] dark:text-slate-400">
+            <p className="mt-0.5 text-xs text-[#475569] dark:text-slate-400">
               {contract.limitations}
             </p>
           )}
@@ -258,20 +266,20 @@ export const VolumeTrendSvg: React.FC<{
           <path
             d={pathFor(series.map((d) => d.rollingAvg))}
             fill="none"
-            stroke="#D99A2B"
+            stroke="#D97706"
             strokeWidth="2"
             strokeDasharray="5 3"
           />
           <path
             d={pathFor(series.map((d) => d.resolved))}
             fill="none"
-            stroke="#13855C"
+            stroke="#15803D"
             strokeWidth="2.2"
           />
           <path
             d={pathFor(series.map((d) => d.incoming))}
             fill="none"
-            stroke="#1B4EC4"
+            stroke="#0B2545"
             className="dark:stroke-sky-400"
             strokeWidth="2.8"
           />
@@ -287,7 +295,7 @@ export const VolumeTrendSvg: React.FC<{
                 cx={getX(i)}
                 cy={getY(d.incoming)}
                 r={hoverIdx === i ? 6 : d.isSpike ? 5 : 3.5}
-                fill={d.isSpike ? '#B54747' : '#1B4EC4'}
+                fill={d.isSpike ? '#B91C1C' : '#0B2545'}
                 stroke="#ffffff"
                 strokeWidth="2"
               />
@@ -465,7 +473,7 @@ export const ClusterBubbleChart: React.FC<{
 };
 
 // Interactive SVG Donut Chart (used in Overview & Analytics Department-wise Overview)
-const DONUT_PALETTE = ['#1B6B46', '#D9823B', '#0F353A', '#3E8E68', '#6B8E9B'];
+const DONUT_PALETTE = ['#0B2545', '#D97706', '#15803D', '#334155', '#64748B'];
 
 export const DepartmentDonutSvg: React.FC<{
   items: Array<{ label: string; value: number }>;

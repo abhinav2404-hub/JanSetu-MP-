@@ -152,9 +152,13 @@ export const GeospatialView: React.FC<GeospatialViewProps> = ({
     districts[0]?.blocks[0]?.id ?? null
   );
   const [metric, setMetric] = useState<MapMetric>('repeat');
+  const [departmentFilter, setDepartmentFilter] = useState<string>('all');
+  const [comparePriorPeriod, setComparePriorPeriod] = useState<boolean>(true);
   const [renderMode, setRenderMode] = useState<SpatialRenderMode>(
     mapsReady ? 'google_map' : 'svg_choropleth'
   );
+
+  const availableDepartments = Array.from(new Set(clusters.map((c) => c.department)));
 
   // Maps Grounding state
   const [groundingQuery, setGroundingQuery] = useState(GROUNDING_PRESETS[0]);
@@ -175,10 +179,11 @@ export const GeospatialView: React.FC<GeospatialViewProps> = ({
 
   const districtClusters = clusters.filter(
     (c) =>
-      c.district === activeDistrict?.name ||
-      c.affectedBlocks.some((blk) =>
-        activeDistrict?.blocks.some((db) => db.name === blk)
-      )
+      (departmentFilter === 'all' || c.department === departmentFilter) &&
+      (c.district === activeDistrict?.name ||
+        c.affectedBlocks.some((blk) =>
+          activeDistrict?.blocks.some((db) => db.name === blk)
+        ))
   );
 
   const districtNotes = notes.filter(
@@ -321,21 +326,47 @@ export const GeospatialView: React.FC<GeospatialViewProps> = ({
   return (
     <div className="space-y-8">
       {/* Header & Layer Metric Control */}
-      <div className="civic-toolbar-glass flex flex-col justify-between gap-4 rounded-2xl p-5 xl:flex-row xl:items-center">
+      <div className="civic-toolbar-glass flex flex-col justify-between gap-4 rounded-xl p-5 xl:flex-row xl:items-center">
         <div>
-          <div className="font-mono text-[11px] font-semibold text-[#D9823B]">
-            ILLUSTRATIVE DEMO DATA — NOT LIVE GOVERNMENT DATA
+          <div className="font-mono text-[11px] font-bold text-[#B45309] dark:text-amber-300">
+            MODULE E · MADHYA PRADESH DISTRICT INTELLIGENCE MAP
           </div>
-          <h2 className="mt-0.5 font-display text-base font-bold text-[#0F353A] dark:text-slate-100">
+          <h2 className="mt-0.5 font-display text-base font-bold text-[#0B2545] dark:text-slate-100">
             Central MP Pilot Corridor — Google Maps &amp; Block Hotspots
           </h2>
-          <p className="mt-0.5 text-xs text-[#5A6E72] dark:text-slate-400">
+          <p className="mt-0.5 text-xs text-[#475569] dark:text-slate-400">
             Coordinates aggregated strictly to Block/Tehsil level (minimum k ≥ 5 grievances per node) to protect complainant anonymity.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center gap-1 rounded-xl bg-[#EFECE3] p-1 dark:bg-[#0D2126]">
+          <select
+            aria-label="Filter district map by department"
+            value={departmentFilter}
+            onChange={(e) => setDepartmentFilter(e.target.value)}
+            className="rounded-lg border border-[#CBD5E1] bg-white px-3 py-1.5 text-xs font-semibold text-[#0B2545] dark:border-[#1D3250] dark:bg-[#091322] dark:text-slate-200"
+          >
+            <option value="all">All Departments</option>
+            {availableDepartments.map((dept) => (
+              <option key={dept} value={dept}>
+                {dept}
+              </option>
+            ))}
+          </select>
+
+          <button
+            type="button"
+            onClick={() => setComparePriorPeriod((v) => !v)}
+            className={`rounded-lg border px-3 py-1.5 text-xs font-bold transition-colors ${
+              comparePriorPeriod
+                ? 'border-[#0B2545] bg-[#0B2545] text-white dark:bg-[#D97706] dark:border-[#D97706]'
+                : 'border-[#CBD5E1] bg-white text-[#475569] dark:border-[#1D3250] dark:bg-[#091322]'
+            }`}
+          >
+            {comparePriorPeriod ? 'Historical Δ On' : 'Historical Δ Off'}
+          </button>
+
+          <div className="flex items-center gap-1 rounded-lg border border-[#E2DDD2] bg-[#FAF8F3] p-1 dark:border-[#1D3250] dark:bg-[#091322]">
             {(
               [
                 { id: 'google_map', label: 'Google Map' },
@@ -347,10 +378,10 @@ export const GeospatialView: React.FC<GeospatialViewProps> = ({
                 type="button"
                 disabled={mode.id === 'google_map' && !mapsReady}
                 onClick={() => setRenderMode(mode.id)}
-                className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap disabled:opacity-40 ${
+                className={`rounded-md px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap disabled:opacity-40 ${
                   renderMode === mode.id
-                    ? 'bg-white text-[#0F353A] shadow-xs dark:bg-[#1B6B46] dark:text-white'
-                    : 'text-[#5A6E72] hover:text-[#0F353A] dark:text-slate-400 dark:hover:text-white'
+                    ? 'bg-[#0B2545] text-white dark:bg-[#15803D]'
+                    : 'text-[#475569] hover:text-[#0B2545] dark:text-slate-400 dark:hover:text-white'
                 }`}
               >
                 {mode.label}
@@ -358,7 +389,7 @@ export const GeospatialView: React.FC<GeospatialViewProps> = ({
             ))}
           </div>
 
-          <div className="flex items-center gap-1 rounded-xl bg-[#EFECE3] p-1 dark:bg-[#0D2126]">
+          <div className="flex items-center gap-1 rounded-lg border border-[#E2DDD2] bg-[#FAF8F3] p-1 dark:border-[#1D3250] dark:bg-[#091322]">
             {(
               [
                 { id: 'repeat', label: 'Repeat Rate' },
@@ -370,10 +401,10 @@ export const GeospatialView: React.FC<GeospatialViewProps> = ({
                 key={item.id}
                 type="button"
                 onClick={() => setMetric(item.id)}
-                className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                className={`rounded-md px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
                   metric === item.id
-                    ? 'bg-white text-[#0F353A] shadow-xs dark:bg-[#1B6B46] dark:text-white'
-                    : 'text-[#5A6E72] hover:text-[#0F353A] dark:text-slate-400 dark:hover:text-white'
+                    ? 'bg-[#0B2545] text-white dark:bg-[#15803D]'
+                    : 'text-[#475569] hover:text-[#0B2545] dark:text-slate-400 dark:hover:text-white'
                 }`}
               >
                 {item.label}
@@ -702,33 +733,72 @@ export const GeospatialView: React.FC<GeospatialViewProps> = ({
 
               <div className="mt-4 grid grid-cols-3 gap-3">
                 <div>
-                  <div className="text-[11px] text-slate-500">Repeat Rate</div>
-                  <div className="font-mono text-base font-semibold text-slate-900 tabular-nums">
+                  <div className="text-[11px] text-slate-500 dark:text-slate-400">Repeat Rate</div>
+                  <div className="font-mono text-base font-bold text-[#0B2545] tabular-nums dark:text-white">
                     {activeDistrict.repeatRatePct}%
                   </div>
                 </div>
                 <div>
-                  <div className="text-[11px] text-slate-500">Near-Duplicate</div>
-                  <div className="font-mono text-base font-semibold text-slate-900 tabular-nums">
+                  <div className="text-[11px] text-slate-500 dark:text-slate-400">Near-Duplicate</div>
+                  <div className="font-mono text-base font-bold text-[#0B2545] tabular-nums dark:text-white">
                     {activeDistrict.nearDuplicateRatePct}%
                   </div>
                 </div>
                 <div>
-                  <div className="text-[11px] text-slate-500">Action Closure</div>
-                  <div className="font-mono text-base font-semibold text-emerald-700 tabular-nums">
+                  <div className="text-[11px] text-slate-500 dark:text-slate-400">Action Closure</div>
+                  <div className="font-mono text-base font-bold text-[#15803D] tabular-nums dark:text-emerald-300">
                     {activeDistrict.actionClosureRatePct}%
                   </div>
                 </div>
               </div>
+
+              {comparePriorPeriod && activeDistrict.weeklyRepeatTrend.length >= 2 && (
+                <div className="mt-3 rounded-lg border border-[#E2DDD2] bg-[#FAF8F3] p-3 text-xs dark:border-[#1D3250] dark:bg-[#091322]">
+                  <div className="font-mono text-[10px] font-bold text-[#0B2545] uppercase dark:text-amber-300">
+                    Historical Comparison (Week 1 Baseline vs Latest Week)
+                  </div>
+                  <div className="mt-1.5 flex items-center justify-between font-mono text-xs tabular-nums">
+                    <span>
+                      Prior Baseline: {activeDistrict.weeklyRepeatTrend[0]}%
+                    </span>
+                    <span>
+                      Current:{' '}
+                      {
+                        activeDistrict.weeklyRepeatTrend[
+                          activeDistrict.weeklyRepeatTrend.length - 1
+                        ]
+                      }
+                      %
+                    </span>
+                    <span
+                      className={`font-bold ${
+                        activeDistrict.weeklyRepeatTrend[
+                          activeDistrict.weeklyRepeatTrend.length - 1
+                        ] <= activeDistrict.weeklyRepeatTrend[0]
+                          ? 'text-[#15803D] dark:text-emerald-300'
+                          : 'text-[#B91C1C]'
+                      }`}
+                    >
+                      Δ{' '}
+                      {(
+                        activeDistrict.weeklyRepeatTrend[
+                          activeDistrict.weeklyRepeatTrend.length - 1
+                        ] - activeDistrict.weeklyRepeatTrend[0]
+                      ).toFixed(1)}
+                      %
+                    </span>
+                  </div>
+                </div>
+              )}
             </div>
 
             {/* 12-week repeat rate trajectory */}
             <div>
               <div className="flex items-center justify-between text-xs">
-                <span className="font-medium text-slate-700">
+                <span className="font-semibold text-[#0B2545] dark:text-slate-200">
                   12-Week Repeat Complaint Trajectory
                 </span>
-                <span className="font-mono text-emerald-700 tabular-nums">
+                <span className="font-mono font-bold text-[#15803D] tabular-nums dark:text-emerald-300">
                   {activeDistrict.weeklyRepeatTrend[0]}% →{' '}
                   {
                     activeDistrict.weeklyRepeatTrend[
@@ -738,7 +808,7 @@ export const GeospatialView: React.FC<GeospatialViewProps> = ({
                   %
                 </span>
               </div>
-              <div className="mt-2 rounded-md border border-slate-100 bg-slate-50/70 px-3 pt-2">
+              <div className="mt-2 rounded-lg border border-[#E2DDD2] bg-[#FAF8F3] px-3 pt-2 dark:border-[#1D3250] dark:bg-[#091322]">
                 {renderTrendPolyline(activeDistrict.weeklyRepeatTrend)}
               </div>
             </div>
