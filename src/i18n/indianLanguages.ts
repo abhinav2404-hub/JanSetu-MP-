@@ -101,6 +101,7 @@ export interface UiDictionary {
   navGovernance: string;
   navAdmin: string;
   navSecurity: string;
+  navAuthorizedLog?: string;
   kpiRecords: string;
   kpiGroups: string;
   kpiAlerts: string;

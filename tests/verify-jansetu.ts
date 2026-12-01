@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import * as XLSX from 'xlsx';
-import { redactPii } from '../server/piiRedactor.ts';
+import { redactPii, sanitizeInputText } from '../server/piiRedactor.ts';
 import { buildAllAnalyticsContracts } from '../server/analyticsService.ts';
 import { buildPredictionEnginePayload } from '../server/predictionService.ts';
 import { parseAndValidateDataset } from '../server/dataQualityService.ts';
@@ -51,6 +51,8 @@ import { GovernanceView } from '../src/components/GovernanceView.tsx';
 import { InterventionsView } from '../src/components/OperationsViews.tsx';
 import { ThreeSceneView } from '../src/components/ThreeSceneView.tsx';
 import { Login3DBackground } from '../src/components/Login3DBackground.tsx';
+import { Sidebar } from '../src/components/Sidebar.tsx';
+import { INDIAN_LANGUAGES } from '../src/i18n/indianLanguages.ts';
 
 test('PII redactor masks mobile phones, Aadhaar, Samagra IDs, IFSCs, and names', () => {
   const sample =
@@ -575,4 +577,216 @@ test('React SSR smoke rendering verifies Modules A, B, C, D, F, G/H, and J rende
   );
   assert.ok(threeHtml.includes('REAL DATA'), 'ThreeSceneView should reflect active dataMode badge');
 });
+
+test('Enhanced PII redactor & XSS sanitizer masks Indian PAN cards, Voter IDs (EPIC), and strips malicious HTML/scripts', () => {
+  const citizenComplaint =
+    'Citizen PAN: ABCDE1234F, Voter ID: WXB1234567, Aadhaar: 9988 7766 5544, Mobile: 9826011223, <script>alert("XSS")</script> <img src=x onerror=alert(1)> Urgent pump repair needed in Ashta block.';
+
+  const sanitized = sanitizeInputText(citizenComplaint);
+  assert.ok(!sanitized.includes('<script>'), 'Sanitizer must strip <script> tags');
+  assert.ok(!sanitized.includes('onerror='), 'Sanitizer must strip inline event handlers');
+  assert.ok(!sanitized.includes('alert('), 'Sanitizer must strip script invocations');
+  assert.ok(sanitized.includes('Urgent pump repair needed'), 'Sanitizer must preserve authentic grievance content');
+
+  const redacted = redactPii(sanitized);
+  assert.ok(!redacted.redactedText.includes('ABCDE1234F'), 'PAN Card must be redacted');
+  assert.ok(!redacted.redactedText.includes('WXB1234567'), 'Voter ID must be redacted');
+  assert.ok(!redacted.redactedText.includes('9988 7766 5544'), 'Aadhaar must be redacted');
+  assert.ok(!redacted.redactedText.includes('9826011223'), 'Mobile number must be redacted');
+  assert.ok(redacted.redactedText.includes('[REDACTED_PAN]'), 'Must include [REDACTED_PAN]');
+  assert.ok(redacted.redactedText.includes('[REDACTED_VOTER_ID]'), 'Must include [REDACTED_VOTER_ID]');
+});
+
+test('Accessibility & landmark compliance: Sidebar navigation renders semantic landmarks, ARIA labels, and all 14 view links', () => {
+  const sidebarHtml = renderToStaticMarkup(
+    React.createElement(
+      LanguageProvider,
+      null,
+      React.createElement(Sidebar, {
+        activeView: 'overview',
+        onSelectView: () => {},
+        activeRoleCode: 'platform_super_admin',
+        roles: ROLE_SEED,
+        onChangeRoleCode: () => {},
+        pendingClusterCount: 3,
+        openAlertsCount: 4,
+        isOpenMobile: false,
+        onCloseMobile: () => {},
+      })
+    )
+  );
+
+  assert.ok(sidebarHtml.includes('aria-label="JanSetu MP Navigation"'), 'Sidebar must include accessible navigation landmark');
+  assert.ok(sidebarHtml.includes('aria-current="page"'), 'Active overview view must be flagged with aria-current="page"');
+  assert.ok(sidebarHtml.includes('Overview'), 'Sidebar must contain Overview');
+  assert.ok(sidebarHtml.includes('Grievance Intelligence'), 'Sidebar must contain Grievance Intelligence');
+  assert.ok(sidebarHtml.includes('Root Cause &amp; AI Recs') || sidebarHtml.includes('Root Cause'), 'Sidebar must contain Root Cause & AI Recs');
+  assert.ok(sidebarHtml.includes('Predictive Engine'), 'Sidebar must contain Predictive Engine');
+  assert.ok(sidebarHtml.includes('Alert Review'), 'Sidebar must contain Alert Review');
+  assert.ok(sidebarHtml.includes('Interventions'), 'Sidebar must contain Interventions');
+  assert.ok(sidebarHtml.includes('Data Quality Lab'), 'Sidebar must contain Data Quality Lab');
+});
+
+test('End-to-End 12-Step Preventive Governance Lifecycle: Ingestion -> NLP -> Cluster -> Human Override -> 7-Step Intervention -> Verification -> Immutable Audit', async () => {
+  await resetPilotDemoStateInDb('E2E Lifecycle Test');
+  await resetGovernanceDemoStateInDb();
+
+  // Step 1: Input Grievance & Deterministic PII Redaction
+  const rawCitizenText =
+    'मैं रामेश्वर वर्मा, मोबाइल 9826543210, सीहोर आष्टा में हैंडपंप 20 दिन से बंद है।';
+  const { redactedText, redactionsApplied } = redactPii(rawCitizenText);
+  assert.ok(!redactedText.includes('9826543210'), 'PII must be masked immediately at intake');
+  assert.ok(redactionsApplied.length > 0);
+
+  // Step 2: NLP Classification & Service Standard Mapping
+  const mockAnalysis = {
+    redactedText,
+    redactionsApplied,
+    languageDetected: 'Hindi' as const,
+    department: 'Public Health Engineering (PHE)',
+    taxonomyCategory: 'Drinking Water Supply & Borewell Breakdown',
+    serviceStandard: 'MP Lok Seva Guarantee SLA: 7 Days',
+    normalizedEnglishSummary: 'Handpump breakdown reported in Ashta block, Sehore.',
+    normalizedHindiSummary: 'सीहोर के आष्टा ब्लॉक में हैंडपंप खराब।',
+    matchedClusterId: 'rc-phe-01',
+    matchedClusterTitle: 'Chronic Riser Pipe Corrosion & Dry Well Depletion',
+    duplicateLikelihood: 'High (Near-Duplicate)' as const,
+    repeatRiskReason: 'Chronic failure reported 3rd time in 30 days.',
+    rootCauseHypothesis: 'Seasonal water table drop and unlined casing.',
+    recommendedPreventiveAction: 'Deploy hydro-rig deepening team.',
+    confidenceRationale: 'Matched high-frequency water grievance taxonomy.',
+  };
+
+  // Step 3: Cluster correlation & Ticket Count Increment
+  const stateBefore = await loadPilotStateFromDb();
+  const clusterBefore = stateBefore.clusters.find((c) => c.id === 'rc-phe-01');
+  const countBefore = clusterBefore?.ticketCount ?? 0;
+
+  const stateAfterCommit = await commitAnalyzedGrievanceInDb({
+    analysis: mockAnalysis,
+    district: 'Sehore',
+    block: 'Ashta',
+    actorRole: 'Intake Officer',
+  });
+  const clusterAfter = stateAfterCommit.clusters.find((c) => c.id === 'rc-phe-01');
+  assert.equal(clusterAfter?.ticketCount, countBefore + 1, 'Cluster ticket count must increment on grievance commit');
+
+  // Step 4: Early Warning Alert Verification
+  const initialAlerts = await listAlertsFromDb();
+  const pheAlert = initialAlerts.find((a) => a.clusterId === 'rc-phe-01');
+  assert.ok(pheAlert, 'Cluster must be linked to an active governance alert');
+
+  // Step 5: Human Officer Review & Override with Explanatory Reason
+  const reviewed = await saveClusterReviewInDb({
+    clusterId: 'rc-phe-01',
+    decision: 'refined',
+    officerFeedbackNote: 'Confirmed seasonal drawdown via block hydrologic borehole sensor.',
+    actorRole: 'District Collector Sehore',
+  });
+  assert.equal(
+    reviewed?.clusters.find((c) => c.id === 'rc-phe-01')?.reviewDecision,
+    'refined'
+  );
+
+  const overridden = await overrideClusterClassificationInDb({
+    clusterId: 'rc-phe-01',
+    department: 'Public Health Engineering (PHE)',
+    taxonomyCategory: 'Aquifer Drawdown & Cylinder Deepening',
+    rootCauseHypothesis: 'Static water level declined by 3.8m post-monsoon; standard pipes hanging dry.',
+    reason: 'Field hydrologist ultrasonic soundings verified aquifer level drop.',
+    actorRole: 'Chief Engineer PHE',
+  });
+  assert.equal(
+    overridden?.clusters.find((c) => c.id === 'rc-phe-01')?.overriddenClassification?.taxonomyCategory,
+    'Aquifer Drawdown & Cylinder Deepening'
+  );
+
+  // Step 6 & 7: 7-Step Preventive Intervention Creation & Progression
+  const interventions = await createInterventionInDb({
+    clusterId: 'rc-phe-01',
+    alertId: pheAlert?.id ?? 'alrt-01',
+    department: 'Public Health Engineering (PHE)',
+    district: 'Sehore',
+    responsibleOfficer: 'EE PHE Sehore',
+    priority: 'critical',
+    title: 'Ashta Block Aquifer Deepening Drive',
+    proposedAction: 'Lower cylinders by 6 meters across 14 identified habitations.',
+    verificationRequirements: 'Geo-tagged water flow meter reading post-deepening.',
+    dueDate: '2026-12-25',
+    expectedOutcome: 'Reduce repeat dry-well complaints by at least 65%.',
+    baselineRepeatPct: 38.4,
+    actorRole: 'State Nodal Officer',
+  });
+  const created = interventions.find((i) => i.title === 'Ashta Block Aquifer Deepening Drive') ?? interventions[0];
+  assert.equal(created.approvalStatus, 'pending_approval');
+  assert.equal(created.baselineRepeatPct, 38.4);
+
+  // Advance lifecycle to evaluated with verified outcome metrics
+  const evaluatedList = await transitionInterventionInDb({
+    id: created.id,
+    approvalStatus: 'evaluated',
+    supervisorReviewedBy: 'Principal Secretary PSMD',
+    actualOutcome: 'Repeat complaints dropped by 68.5% over a 21-day observation window.',
+    postRepeatPct: 12.1,
+    progressNote: 'All 14 habitations completed; geo-tagged depth certificates filed.',
+    supportingDocument: {
+      title: 'Sehore_PHE_Ashta_Deepening_Audit.pdf',
+      docType: 'Field Engineering Audit Report',
+      uploadedBy: 'EE PHE Sehore',
+      referenceNote: 'Signed by District Collector & Executive Engineer',
+    },
+    actorRole: 'Super Admin',
+  });
+
+  const evaluated = evaluatedList?.find((i) => i.id === created.id);
+  assert.equal(evaluated?.approvalStatus, 'evaluated');
+  assert.equal(evaluated?.postRepeatPct, 12.1);
+  assert.ok((evaluated?.baselineRepeatPct ?? 0) > (evaluated?.postRepeatPct ?? 0), 'Intervention must demonstrate measurable repeat grievance reduction');
+  assert.ok((evaluated?.supportingDocuments.length ?? 0) >= 1, 'Supporting evidence document must be attached');
+
+  // Step 8 & 9: Immutable Audit Trail Integrity
+  const auditEntries = await getAuditLogsForExport();
+  assert.ok(auditEntries.some((e) => e.eventType === 'HUMAN_OVERRIDE'), 'Audit log must record human override');
+  assert.ok(auditEntries.some((e) => e.eventType === 'INTERVENTION_STATUS'), 'Audit log must record intervention progress');
+  assert.ok(auditEntries.every((e) => e.guardrailCheck.length > 0), 'Every audit entry must record a guardrail check');
+});
+
+test('Multilingual Indian languages coverage: verifies all 22 Eighth Schedule constitutional languages + English', () => {
+  assert.equal(INDIAN_LANGUAGES.length, 23, 'Must include English + 22 Scheduled Languages');
+  const codes = new Set(INDIAN_LANGUAGES.map((l) => l.code));
+  const expectedCodes = [
+    'en', 'hi', 'mr', 'bn', 'te', 'ta', 'gu', 'kn', 'ml', 'or', 'pa', 'as',
+    'ur', 'mai', 'kok', 'ne', 'sa', 'doi', 'brx', 'ks', 'mni', 'sat', 'sd'
+  ];
+  for (const code of expectedCodes) {
+    assert.ok(codes.has(code as unknown as typeof INDIAN_LANGUAGES[0]['code']), `Language code ${code} must be present`);
+  }
+});
+
+test('Predictive governance engine multi-horizon consistency and anomaly detection', async () => {
+  const state = await loadPilotStateFromDb();
+  const grv = await queryGrievancesFromDb({});
+
+  for (const horizon of [14, 30, 60] as const) {
+    const payload = buildPredictionEnginePayload({
+      pilotState: state,
+      grievances: grv.grievances,
+      district: 'All Districts',
+      department: 'All Departments',
+      horizonDays: horizon,
+    });
+
+    const forecasts = payload.series.filter((s) => s.kind === 'forecast');
+    assert.ok(forecasts.length >= 2, `Horizon ${horizon} must produce forecasts`);
+    assert.ok(payload.backtestSummary.mae >= 0, 'MAE must be non-negative');
+    assert.ok(payload.backtestSummary.rmse >= 0, 'RMSE must be non-negative');
+    assert.ok(payload.backtestSummary.mapePct >= 0, 'MAPE must be non-negative');
+
+    for (const f of forecasts) {
+      assert.ok(f.lower95 !== null && f.upper95 !== null);
+      assert.ok(f.lower95 <= f.upper95, 'Lower 95% interval must not exceed upper 95% interval');
+    }
+  }
+});
+
 

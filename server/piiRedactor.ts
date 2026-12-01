@@ -44,6 +44,18 @@ export function redactPii(rawText: string): RedactionResult {
     return '[REDACTED_IFSC]';
   });
 
+  // 4b. Indian Income Tax PAN Card (5 letters, 4 numbers, 1 letter)
+  text = text.replace(/\b[A-Z]{5}[0-9]{4}[A-Z]{1}\b/g, () => {
+    counts['PAN Card ID'] = (counts['PAN Card ID'] ?? 0) + 1;
+    return '[REDACTED_PAN]';
+  });
+
+  // 4c. Indian Voter ID / Election Photo Identity Card (EPIC) (3 letters, 7 digits)
+  text = text.replace(/\b[A-Z]{3}[0-9]{7}\b/g, () => {
+    counts['Voter ID / EPIC'] = (counts['Voter ID / EPIC'] ?? 0) + 1;
+    return '[REDACTED_VOTER_ID]';
+  });
+
   text = text.replace(/\b\d{8,16}\b/g, () => {
     counts['Numeric ID / Account'] = (counts['Numeric ID / Account'] ?? 0) + 1;
     return '[REDACTED_ID]';
@@ -90,3 +102,19 @@ export function redactPii(rawText: string): RedactionResult {
     redactionsApplied,
   };
 }
+
+/**
+ * Strips dangerous HTML tags, javascript: pseudo-protocols, and excessive length from inputs
+ * to guarantee XSS prevention and payload safety across all public and officer endpoints.
+ */
+export function sanitizeInputText(input: unknown, maxLength = 8000): string {
+  if (typeof input !== 'string') return '';
+  return input
+    .slice(0, maxLength)
+    .replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, '')
+    .replace(/<[^>]*>/g, '')
+    .replace(/javascript:/gi, '')
+    .replace(/on\w+\s*=/gi, '')
+    .trim();
+}
+

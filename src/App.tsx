@@ -458,6 +458,13 @@ function PilotWorkspace({
 
   return (
     <div className="flex min-h-screen flex-col bg-[#FAF8F3] text-[#0F172A] dark:bg-[#091322] dark:text-slate-100">
+      {/* WCAG 2.2 AA: Accessible skip-to-content bypass link */}
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[100] focus:rounded-lg focus:bg-[#0B2545] focus:px-4 focus:py-2.5 focus:text-sm focus:font-bold focus:text-white focus:shadow-xl focus:ring-2 focus:ring-[#D97706] focus:outline-none"
+      >
+        Skip to main content
+      </a>
       {quotaExceeded && (
         <div className="sticky top-0 z-50 border-b border-amber-200 bg-amber-50 px-4 py-2.5 text-center text-xs text-amber-900 md:text-sm">
           <span>
@@ -540,7 +547,12 @@ function PilotWorkspace({
         />
 
         <div className="flex min-w-0 flex-1 flex-col">
-          <main className="mx-auto w-full max-w-[1440px] flex-1 px-5 py-7 sm:px-8 lg:px-10 lg:py-8">
+          <main
+            id="main-content"
+            tabIndex={-1}
+            aria-label="JanSetu MP Dashboard Workspace"
+            className="mx-auto w-full max-w-[1440px] flex-1 px-5 py-7 sm:px-8 lg:px-10 lg:py-8 focus:outline-none"
+          >
             {loading && !pilotState ? (
               <div className="civic-card flex flex-col items-center justify-center rounded-xl py-20">
                 <Loader2 className="h-6 w-6 animate-spin text-[#0B2545] dark:text-amber-300" />

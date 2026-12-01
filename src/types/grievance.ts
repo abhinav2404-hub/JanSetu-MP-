@@ -15,7 +15,8 @@ export type ViewId =
   | 'reports'
   | 'governance'
   | 'admin'
-  | 'auth-portal';
+  | 'auth-portal'
+  | 'authorized-log';
 
 export type DataEnvironmentMode = 'demo' | 'real';
 
@@ -643,3 +644,33 @@ export interface EnvironmentStatePayload {
   lastSwitchedBy: string;
   lastSwitchedAt: string;
 }
+
+export type AuthorizedActionCategory =
+  | 'Cluster & Root Causes'
+  | 'Interventions & Workflow'
+  | 'Alerts & Triage'
+  | 'Ingestion & Data Quality'
+  | 'Users & RBAC'
+  | 'System Settings'
+  | 'AI Governance'
+  | 'Environment & Demo';
+
+export interface AuthorizedPostLogEntry {
+  id: string;
+  timestamp: string; // ISO string
+  url: string;
+  endpoint: string;
+  category: AuthorizedActionCategory;
+  actionSummary: string;
+  actorRole: string;
+  roleCode: RoleCode;
+  userEmail?: string;
+  status: 'SUCCESS' | 'DENIED' | 'FAILED';
+  httpStatus: number;
+  durationMs: number;
+  payload: Record<string, unknown>;
+  responsePreview?: string;
+  errorMessage?: string;
+  guardrailNote?: string;
+}
+

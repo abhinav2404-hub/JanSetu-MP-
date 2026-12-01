@@ -116,6 +116,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       )}
 
       <aside
+        aria-label="JanSetu MP Navigation Sidebar"
         className={`fixed inset-y-0 left-0 z-40 flex w-64 shrink-0 flex-col bg-[#0B2545] text-white border-r border-[#173A63] transition-transform duration-200 lg:static lg:translate-x-0 ${
           isOpenMobile ? 'translate-x-0' : '-translate-x-full'
         }`}
@@ -170,7 +171,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         {/* Navigation Links */}
         <nav
           className="flex-1 space-y-5 overflow-y-auto px-3 py-4"
-          aria-label="Primary Navigation"
+          aria-label="JanSetu MP Navigation"
         >
           {navGroups.map((group, idx) => (
             <div key={group.heading ?? `group-${idx}`}>
@@ -187,6 +188,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     <button
                       key={item.id}
                       type="button"
+                      aria-current={isActive ? 'page' : undefined}
                       onClick={() => {
                         onSelectView(item.id);
                         onCloseMobile();

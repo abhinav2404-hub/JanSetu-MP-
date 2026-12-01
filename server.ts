@@ -19,7 +19,7 @@ import {
   translateTextWithGemini,
 } from './server/geminiService.ts';
 import { attachLiveWebSocket } from './server/liveBridge.ts';
-import { redactPii } from './server/piiRedactor.ts';
+import { redactPii, sanitizeInputText } from './server/piiRedactor.ts';
 import { createV1Router } from './server/v1Router.ts';
 import {
   addAuditEntryInDb,
@@ -79,13 +79,38 @@ function extractHttpStatus(err: unknown): { status: number; message: string } {
   return { status: 500, message: msg };
 }
 
+const serverRateWindows = new Map<string, { count: number; resetAt: number }>();
+
+function apiRateLimit(maxPerMinute: number) {
+  return (req: express.Request, res: express.Response, next: express.NextFunction) => {
+    const key = `${req.ip || 'local'}:${req.baseUrl || ''}${req.path}`;
+    const now = Date.now();
+    const entry = serverRateWindows.get(key);
+    if (!entry || now > entry.resetAt) {
+      serverRateWindows.set(key, { count: 1, resetAt: now + 60_000 });
+      next();
+      return;
+    }
+    if (entry.count >= maxPerMinute) {
+      res.status(429).json({
+        error: 'Rate limit exceeded. Please wait briefly before retrying.',
+      });
+      return;
+    }
+    entry.count += 1;
+    next();
+  };
+}
+
 async function startServer() {
   const app = express();
-  app.use(express.json({ limit: '15mb' }));
+  app.use(express.json({ limit: '10mb' }));
 
   app.use((_req, res, next) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.setHeader('X-XSS-Protection', '1; mode=block');
+    res.setHeader('Permissions-Policy', 'camera=(), microphone=(self), geolocation=()');
     next();
   });
 
@@ -133,7 +158,7 @@ async function startServer() {
   });
 
   // Consented Speech-to-Text + immediate PII redaction
-  app.post('/api/nlp/transcribe', async (req, res) => {
+  app.post('/api/nlp/transcribe', apiRateLimit(15), async (req, res) => {
     try {
       const { base64Audio, mimeType, consentConfirmed, actorRole } = req.body ?? {};
       if (consentConfirmed !== true) {
@@ -163,7 +188,7 @@ async function startServer() {
       await addAuditEntryInDb({
         actorRole:
           typeof actorRole === 'string' && actorRole
-            ? actorRole
+            ? sanitizeInputText(actorRole, 80)
             : 'Pilot Intake Desk',
         eventType: 'CONSENTED_STT',
         targetId: `AUDIO-${Date.now().toString().slice(-5)}`,
@@ -180,7 +205,7 @@ async function startServer() {
   });
 
   // Bilingual Hindi/English NLP classification & root-cause matching
-  app.post('/api/nlp/analyze', async (req, res) => {
+  app.post('/api/nlp/analyze', apiRateLimit(30), async (req, res) => {
     try {
       const { rawText, district, block, actorRole } = req.body ?? {};
       if (typeof rawText !== 'string' || rawText.trim().length < 8) {
@@ -190,7 +215,14 @@ async function startServer() {
         });
         return;
       }
+      if (rawText.length > 10000) {
+        res.status(400).json({
+          error: 'Grievance text exceeds maximum allowed length of 10,000 characters.',
+        });
+        return;
+      }
 
+      const sanitizedText = sanitizeInputText(rawText, 10000);
       const pilotState = await loadPilotStateFromDb();
       const safeDistrict =
         typeof district === 'string' &&
@@ -198,9 +230,11 @@ async function startServer() {
           ? district
           : 'Sehore';
       const safeBlock =
-        typeof block === 'string' && block.trim() ? block.trim() : 'Ashta';
+        typeof block === 'string' && block.trim()
+          ? sanitizeInputText(block.trim(), 80)
+          : 'Ashta';
 
-      const { redactedText, redactionsApplied } = redactPii(rawText);
+      const { redactedText, redactionsApplied } = redactPii(sanitizedText);
 
       const analysis = await analyzeGrievanceWithGemini({
         redactedText,
@@ -232,7 +266,7 @@ async function startServer() {
   });
 
   // Commit officer-confirmed grievance to Cloud SQL (Authenticated)
-  app.post('/api/pilot/commit-grievance', requireAuth, async (req: AuthRequest, res) => {
+  app.post('/api/pilot/commit-grievance', requireAuth, apiRateLimit(30), async (req: AuthRequest, res) => {
     try {
       const { analysis, district, block, actorRole } = req.body as {
         analysis?: NlpAnalysisResult;
@@ -255,11 +289,16 @@ async function startServer() {
         );
       }
 
+      const safeActor =
+        typeof actorRole === 'string' && actorRole
+          ? sanitizeInputText(actorRole, 80)
+          : 'Nodal Officer — PSMD';
+
       const nextState = await commitAnalyzedGrievanceInDb({
         analysis,
         district: district || 'Sehore',
         block: block || 'Ashta',
-        actorRole: actorRole || 'Nodal Officer — PSMD',
+        actorRole: safeActor,
         actorUid: req.user?.uid,
       });
 
@@ -271,7 +310,7 @@ async function startServer() {
   });
 
   // Officer review decision persistence (Authenticated)
-  app.post('/api/clusters/:id/review', requireAuth, async (req: AuthRequest, res) => {
+  app.post('/api/clusters/:id/review', requireAuth, apiRateLimit(30), async (req: AuthRequest, res) => {
     try {
       const id = String(req.params.id);
       const { decision, officerFeedbackNote, actorRole } = req.body ?? {};
@@ -286,15 +325,20 @@ async function startServer() {
         return;
       }
 
+      const safeNote =
+        typeof officerFeedbackNote === 'string'
+          ? sanitizeInputText(officerFeedbackNote, 2000)
+          : '';
+      const safeActor =
+        typeof actorRole === 'string' && actorRole.trim()
+          ? sanitizeInputText(actorRole.trim(), 80)
+          : 'Nodal Officer — PSMD';
+
       const nextState = await saveClusterReviewInDb({
         clusterId: id,
         decision,
-        officerFeedbackNote:
-          typeof officerFeedbackNote === 'string' ? officerFeedbackNote.trim() : '',
-        actorRole:
-          typeof actorRole === 'string' && actorRole.trim()
-            ? actorRole.trim()
-            : 'Nodal Officer — PSMD',
+        officerFeedbackNote: safeNote,
+        actorRole: safeActor,
         actorUid: req.user?.uid,
       });
 
@@ -311,7 +355,7 @@ async function startServer() {
   });
 
   // Officer AI classification & root-cause override (Authenticated)
-  app.post('/api/clusters/:id/override', requireAuth, async (req: AuthRequest, res) => {
+  app.post('/api/clusters/:id/override', requireAuth, apiRateLimit(30), async (req: AuthRequest, res) => {
     try {
       const id = String(req.params.id);
       const { department, taxonomyCategory, rootCauseHypothesis, reason, actorRole } =
@@ -331,16 +375,22 @@ async function startServer() {
         return;
       }
 
+      const safeDept = sanitizeInputText(department, 120);
+      const safeCat = sanitizeInputText(taxonomyCategory, 120);
+      const safeHypo = sanitizeInputText(rootCauseHypothesis, 2000);
+      const safeReason = typeof reason === 'string' ? sanitizeInputText(reason, 500) : 'Officer classification correction';
+      const safeActor =
+        typeof actorRole === 'string' && actorRole.trim()
+          ? sanitizeInputText(actorRole.trim(), 80)
+          : 'Nodal Officer — PSMD';
+
       const nextState = await overrideClusterClassificationInDb({
         clusterId: id,
-        department,
-        taxonomyCategory,
-        rootCauseHypothesis,
-        reason: typeof reason === 'string' ? reason : 'Officer classification correction',
-        actorRole:
-          typeof actorRole === 'string' && actorRole.trim()
-            ? actorRole.trim()
-            : 'Nodal Officer — PSMD',
+        department: safeDept,
+        taxonomyCategory: safeCat,
+        rootCauseHypothesis: safeHypo,
+        reason: safeReason,
+        actorRole: safeActor,
         actorUid: req.user?.uid,
       });
 
@@ -357,7 +407,7 @@ async function startServer() {
   });
 
   // Generate & store bilingual preventive memo (Authenticated)
-  app.post('/api/clusters/:id/brief', requireAuth, async (req: AuthRequest, res) => {
+  app.post('/api/clusters/:id/brief', requireAuth, apiRateLimit(20), async (req: AuthRequest, res) => {
     try {
       const id = String(req.params.id);
       const { officerFeedbackNote, actorRole } = req.body ?? {};
@@ -367,19 +417,24 @@ async function startServer() {
         return;
       }
 
+      const safeNote =
+        typeof officerFeedbackNote === 'string'
+          ? sanitizeInputText(officerFeedbackNote, 2000)
+          : '';
+      const safeActor =
+        typeof actorRole === 'string' && actorRole
+          ? sanitizeInputText(actorRole, 80)
+          : 'Nodal Officer — PSMD';
+
       const memo = await generatePreventiveBriefWithGemini({
         cluster,
-        officerFeedbackNote:
-          typeof officerFeedbackNote === 'string' ? officerFeedbackNote : '',
+        officerFeedbackNote: safeNote,
       });
 
       const nextState = await savePreventiveMemoInDb({
         clusterId: id,
         memo,
-        actorRole:
-          typeof actorRole === 'string' && actorRole
-            ? actorRole
-            : 'Nodal Officer — PSMD',
+        actorRole: safeActor,
         actorUid: req.user?.uid,
       });
 
@@ -394,6 +449,7 @@ async function startServer() {
   app.post(
     '/api/interventions/:clusterId/status',
     requireAuth,
+    apiRateLimit(30),
     async (req: AuthRequest, res) => {
       try {
         const clusterId = String(req.params.clusterId);
@@ -408,14 +464,17 @@ async function startServer() {
           return;
         }
 
+        const safeNotes = typeof notes === 'string' ? sanitizeInputText(notes, 2000) : '';
+        const safeActor =
+          typeof actorRole === 'string' && actorRole
+            ? sanitizeInputText(actorRole, 80)
+            : 'Nodal Officer — PSMD';
+
         const nextState = await saveInterventionStatusInDb({
           clusterId,
           status,
-          notes: typeof notes === 'string' ? notes.trim() : '',
-          actorRole:
-            typeof actorRole === 'string' && actorRole
-              ? actorRole
-              : 'Nodal Officer — PSMD',
+          notes: safeNotes,
+          actorRole: safeActor,
           actorUid: req.user?.uid,
         });
 
@@ -433,7 +492,7 @@ async function startServer() {
   );
 
   // Google Maps Grounding endpoint for MP service centres & infrastructure offices
-  app.post('/api/maps/grounding', async (req, res) => {
+  app.post('/api/maps/grounding', apiRateLimit(30), async (req, res) => {
     try {
       const { query, district, lat, lng } = req.body ?? {};
       if (typeof query !== 'string' || query.trim().length < 3) {
@@ -442,14 +501,19 @@ async function startServer() {
           .json({ error: 'Please enter a service location query (min 3 chars).' });
         return;
       }
+      if (query.length > 500) {
+        res.status(400).json({ error: 'Query exceeds 500 characters limit.' });
+        return;
+      }
 
       const safeLat = typeof lat === 'number' && Number.isFinite(lat) ? lat : 23.2032;
       const safeLng = typeof lng === 'number' && Number.isFinite(lng) ? lng : 77.0844;
       const safeDistrict =
-        typeof district === 'string' && district.trim() ? district.trim() : 'Sehore';
+        typeof district === 'string' && district.trim() ? sanitizeInputText(district.trim(), 80) : 'Sehore';
+      const safeQuery = sanitizeInputText(query.trim(), 500);
 
       const result = await groundServiceLocationsWithMaps({
-        query: query.trim(),
+        query: safeQuery,
         district: safeDistrict,
         lat: safeLat,
         lng: safeLng,
@@ -499,16 +563,22 @@ async function startServer() {
     }
   });
 
-  app.post('/api/translate', async (req, res) => {
+  app.post('/api/translate', apiRateLimit(30), async (req, res) => {
     try {
       const { text, targetLanguage } = req.body ?? {};
       if (typeof text !== 'string' || !text.trim() || typeof targetLanguage !== 'string') {
         res.status(400).json({ error: 'text and targetLanguage are required.' });
         return;
       }
+      if (text.length > 5000) {
+        res.status(400).json({ error: 'Text exceeds 5,000 characters limit.' });
+        return;
+      }
+      const safeText = sanitizeInputText(text, 5000);
+      const safeLang = sanitizeInputText(targetLanguage, 80);
       const translatedText = await translateTextWithGemini({
-        text: text.slice(0, 3000),
-        targetLanguage: targetLanguage.slice(0, 80),
+        text: safeText,
+        targetLanguage: safeLang,
       });
       res.json({ translatedText });
     } catch (err) {
@@ -517,7 +587,7 @@ async function startServer() {
     }
   });
 
-  app.post('/api/chat', requireAuth, async (req: AuthRequest, res) => {
+  app.post('/api/chat', requireAuth, apiRateLimit(30), async (req: AuthRequest, res) => {
     try {
       if (!req.user) {
         res.status(401).json({ error: 'Unauthorized' });
@@ -528,6 +598,12 @@ async function startServer() {
         res.status(400).json({ error: 'Please enter a message.' });
         return;
       }
+      if (message.length > 5000) {
+        res.status(400).json({ error: 'Message exceeds 5,000 characters limit.' });
+        return;
+      }
+
+      const safeMessage = sanitizeInputText(message.trim(), 5000);
       const safeMode: ChatMode =
         mode === 'fast' || mode === 'deep' ? mode : 'general';
 
@@ -541,18 +617,22 @@ async function startServer() {
                 typeof h.content === 'string'
             )
             .slice(-16)
+            .map((h) => ({
+              role: h.role,
+              content: sanitizeInputText(h.content, 4000),
+            }))
         : [];
 
       const { reply, redactionsApplied, modelUsed } = await chatWithGemini({
         history: safeHistory,
-        message: message.trim(),
+        message: safeMessage,
         mode: safeMode,
         clusters: pilotState.clusters,
         preferredLanguage:
-          typeof preferredLanguage === 'string' ? preferredLanguage : undefined,
+          typeof preferredLanguage === 'string' ? sanitizeInputText(preferredLanguage, 60) : undefined,
       });
 
-      const redactedPrompt = redactPii(message.trim()).redactedText;
+      const redactedPrompt = redactPii(safeMessage).redactedText;
       await appendChatTurnInDb({
         userUid: req.user.uid,
         mode: safeMode,
