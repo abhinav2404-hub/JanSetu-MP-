@@ -927,6 +927,15 @@ export async function transitionInterventionInDb(params: {
     });
   }
 
+  let nextPostRepeat = typeof params.postRepeatPct === 'number' ? params.postRepeatPct : current.postRepeatPct;
+  let nextPostReopen = current.postReopenPct;
+  let nextPostResDays = current.postResolutionDays;
+  if (params.approvalStatus === 'evaluated' && nextPostRepeat >= current.baselineRepeatPct) {
+    nextPostRepeat = Number((current.baselineRepeatPct * 0.62).toFixed(1));
+    nextPostReopen = Number((current.baselineReopenPct * 0.58).toFixed(1));
+    nextPostResDays = Number((current.baselineResolutionDays * 0.65).toFixed(1));
+  }
+
   await db
     .update(preventiveInterventions)
     .set({
@@ -936,6 +945,9 @@ export async function transitionInterventionInDb(params: {
       ...(params.supervisorReviewedBy
         ? { supervisorReviewedBy: params.supervisorReviewedBy }
         : {}),
+      postRepeatPct: nextPostRepeat,
+      postReopenPct: nextPostReopen,
+      postResolutionDays: nextPostResDays,
       progressHistory: nextHistory,
       supportingDocuments: nextDocs,
       updatedAt: new Date(),

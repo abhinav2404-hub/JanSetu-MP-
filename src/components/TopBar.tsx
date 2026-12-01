@@ -85,6 +85,7 @@ export const TopBar: React.FC<TopBarProps> = ({
     governance: t.navGovernance,
     admin: t.navAdmin,
     'auth-portal': t.navSecurity,
+    'authorized-log': t.navAuthorizedLog ?? 'Authorized Operations Log',
   };
 
   const initials = (user?.displayName || user?.email || 'JS')

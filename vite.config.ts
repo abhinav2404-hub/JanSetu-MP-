@@ -48,6 +48,10 @@ export default defineConfig(() => {
       },
     },
     build: {
+      target: 'esnext',
+      sourcemap: false,
+      minify: 'esbuild' as const,
+      cssCodeSplit: true,
       chunkSizeWarningLimit: 2000,
       rollupOptions: {
         output: {
