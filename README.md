@@ -11,21 +11,25 @@
   <img alt="Node.js" src="https://img.shields.io/badge/Node.js-22-339933?logo=node.js&logoColor=white" />
   <img alt="Express" src="https://img.shields.io/badge/Express-4-000000?logo=express&logoColor=white" />
   <img alt="Vite" src="https://img.shields.io/badge/Vite-8-646CFF?logo=vite&logoColor=white" />
-  <img alt="License" src="https://img.shields.io/badge/License-Not%20Specified-lightgrey" />
+  <img alt="Three.js" src="https://img.shields.io/badge/3D-Three.js-black?logo=threedotjs&logoColor=white" />
+  <img alt="D3.js" src="https://img.shields.io/badge/Charts-D3.js-F9A03C?logo=d3&logoColor=white" />
 </p>
 
 **JanSetu MP** is a full-stack governance intelligence platform concept designed to help public administrators in Madhya Pradesh identify recurring citizen grievances, understand their underlying causes, anticipate emerging issues, and coordinate preventive action.
 
 Instead of treating every complaint as an isolated ticket, JanSetu MP brings together grievance intelligence, predictive analytics, district-level insights, AI-assisted recommendations, human approvals, and auditability in one workspace.
 
-> **Project status:** This repository contains an application/MVP. The included five-district pilot scenario uses synthetic demonstration data. It is not an official Government of Madhya Pradesh service, and the demo data must not be interpreted as live government statistics.
+> **Project status:** This repository contains an application/MVP. The included five-district pilot scenario uses synthetic demonstration data. It is not an official Government of Madhya Pradesh service, and demo data must not be interpreted as live government statistics.
 
 ---
 
 ## Contents
 
+- [Platform preview](#platform-preview)
 - [Why JanSetu MP?](#why-jansetu-mp)
 - [Platform capabilities](#platform-capabilities)
+- [Visual analytics and graph views](#visual-analytics-and-graph-views)
+- [Interactive 3D governance experience](#interactive-3d-governance-experience)
 - [How the workflow works](#how-the-workflow-works)
 - [Demo data and real-data separation](#demo-data-and-real-data-separation)
 - [Technology stack](#technology-stack)
@@ -42,6 +46,28 @@ Instead of treating every complaint as an isolated ticket, JanSetu MP brings tog
 - [Project information](#project-information)
 
 ---
+
+## Platform preview
+
+<p align="center">
+  <a href="https://jansetu-mp.ai.studio/">
+    <strong>Open the JanSetu MP application</strong>
+  </a>
+  &nbsp; · &nbsp;
+  <a href="https://github.com/abhinav2404-hub/JanSetu-MP-">
+    <strong>Explore the source code</strong>
+  </a>
+</p>
+
+The repository includes supporting visual assets used by the application. These are product illustrations and outcome visuals, not a substitute for a fresh screenshot of every application screen.
+
+<p align="center">
+  <img src="./public/images/outcome_preview.png" alt="JanSetu MP outcome preview visual" width="88%" />
+</p>
+
+<p align="center">
+  <em>Outcome preview visual included in the repository's public image assets.</em>
+</p>
 
 ## Why JanSetu MP?
 
@@ -80,6 +106,131 @@ The platform is organized around ten connected capability areas.
 - **Operational accountability:** Actions move through defined review, approval, execution, and verification stages.
 - **Clear data provenance:** Demonstration data and uploaded real-data batches are kept in separate operating modes.
 
+## Visual analytics and graph views
+
+JanSetu MP includes data-driven chart components rather than relying only on static infographic images.
+
+| Visualization | What it communicates | Implementation |
+|---|---|---|
+| District trend lines | Compares repeat-grievance trajectories across pilot districts over a 12-week window. | D3.js |
+| Forecast vs. actual | Separates observed weekly values from forecast values and prediction intervals. | Predictive Governance Engine |
+| Anomaly signals | Highlights unusual changes that may need officer attention. | Prediction service |
+| District choropleth | Shows geographic variation in district/block-level indicators. | SVG / Google Maps integration |
+| Department comparison | Compares closure, repeat, and near-duplicate indicators. | Dashboard and 3D department matrix |
+| Intervention lifecycle | Shows movement from recommendation through approval, execution, and verification. | Action Center workflow |
+
+### Governance intelligence workflow graph
+
+```mermaid
+flowchart TD
+    A[Citizen Grievance / Data Upload] --> B[Data Quality Checks]
+    B --> C[PII Masking and Validation]
+    C --> D[Grievance Classification]
+    D --> E[Duplicate and Recurrence Detection]
+    E --> F[Root Cause Exploration]
+    F --> G[Trend and Forecast Analysis]
+    G --> H[AI-Assisted Recommendation]
+    H --> I{Officer Review}
+    I -->|Accept / Refine| J[Approval Workflow]
+    I -->|Reject| K[Record Review Decision]
+    J --> L[Department Action]
+    L --> M[Progress and Evidence]
+    M --> N[Supervisor Verification]
+    N --> O[Outcome and Audit Trail]
+```
+
+### System architecture graph
+
+```mermaid
+flowchart TB
+    subgraph UI[Presentation Layer]
+      A[React 19 + TypeScript]
+      B[D3.js Charts]
+      C[Three.js 3D Scene]
+      D[District Map]
+    end
+    subgraph API[Application Layer]
+      E[Express API]
+      F[Grievance and NLP Services]
+      G[Prediction and Analytics]
+      H[Action and Governance Services]
+    end
+    subgraph DATA[Data Layer]
+      I[Drizzle ORM]
+      J[(PostgreSQL / Cloud SQL)]
+      K[In-memory MVP Fallback]
+      L[Audit Ledger]
+    end
+    subgraph EXT[External Services]
+      M[Gemini API]
+      N[Firebase Authentication]
+      O[Google Maps Platform]
+    end
+    A --> E
+    B --> E
+    C --> E
+    D --> O
+    E --> F
+    E --> G
+    E --> H
+    F --> M
+    E --> N
+    F --> I
+    G --> I
+    H --> I
+    I --> J
+    I --> K
+    H --> L
+```
+
+### Intervention lifecycle graph
+
+```mermaid
+stateDiagram-v2
+    [*] --> Proposed
+    Proposed --> PendingApproval
+    PendingApproval --> Approved
+    PendingApproval --> Rejected
+    Approved --> InProgress
+    InProgress --> Completed
+    Completed --> Evaluated
+    Rejected --> [*]
+    Evaluated --> [*]
+```
+
+> Charts and maps are populated by the application from the active dataset. The README intentionally avoids publishing invented performance percentages or presenting synthetic pilot values as official statistics.
+
+## Interactive 3D governance experience
+
+The application contains a dedicated Three.js scene in `src/components/ThreeSceneView.tsx`. It uses WebGL rendering, camera presets, orbit controls, lighting, and interactive scene selections.
+
+### 3D visualization modes
+
+| Mode | Purpose |
+|---|---|
+| **Department Matrix** (`dept_matrix`) | Explore department-level service quality and recurring grievance signals. |
+| **Cluster Galaxy** (`cluster_galaxy`) | Explore related root-cause clusters as a spatial intelligence view. |
+| **Trend Tubes** (`trend_tubes`) | Compare multi-week trajectories through 3D trend ribbons. |
+| **Corridor Twin** (`corridor_twin`) | Inspect district/block hotspots and service infrastructure in a 3D corridor-style scene. |
+
+<p align="center">
+  <a href="https://github.com/abhinav2404-hub/JanSetu-MP-/blob/main/src/components/ThreeSceneView.tsx">
+    <strong>View the Three.js scene implementation</strong>
+  </a>
+  &nbsp; · &nbsp;
+  <a href="https://github.com/abhinav2404-hub/JanSetu-MP-/tree/main/src/components/three">
+    <strong>Explore 3D scene builders</strong>
+  </a>
+</p>
+
+<p align="center">
+  <a href="https://jansetu-mp.ai.studio/">
+    <strong>Open the application to explore the live 3D experience</strong>
+  </a>
+</p>
+
+**README limitation:** GitHub sanitizes README content and does not run embedded React, JavaScript, WebGL, or Three.js code. The links above open the actual application/source. A GIF or video capture can be embedded here once a real capture of the running scene is added to the repository.
+
 ## How the workflow works
 
 1. **Collect:** Grievance information is entered or uploaded through supported workflows.
@@ -115,7 +266,7 @@ JanSetu MP provides two distinct operating modes:
 |---|---|
 | Frontend | React 19, TypeScript, Vite |
 | Styling and UI | Tailwind CSS v4, Lucide React, Framer Motion |
-| Data visualization | D3, SVG |
+| Data visualization | D3.js, SVG |
 | 3D visualization | Three.js, React Three Fiber, Drei |
 | Maps | Google Maps Platform integration through `@vis.gl/react-google-maps` |
 | Backend | Node.js, Express |
@@ -126,37 +277,6 @@ JanSetu MP provides two distinct operating modes:
 | Testing | Node.js test runner with `tsx` |
 
 ## Architecture
-
-```text
-                         JANSETU MP
-                             |
-             +---------------+---------------+
-             |                               |
-       React + TypeScript                User Roles
-        Frontend (Vite)             Citizen / Officer /
-             |                      Analyst / Admin
-             |
-        Express API Server
-             |
-   +---------+----------+-------------------+
-   |                    |                   |
-Grievance & NLP     Analytics &         Governance &
-Intelligence        Predictions         Action Workflows
-   |                    |                   |
-   +--------------------+-------------------+
-                        |
-              Data / Repository Layer
-                        |
-             +----------+-----------+
-             |                      |
-       In-memory MVP          PostgreSQL /
-       fallback store          Cloud SQL
-             |
-       Audit & Governance
-
-       External integrations:
-       Gemini services | Firebase | Google Maps
-```
 
 The application is served through the Express server. In development, Express mounts Vite middleware; in production, it serves the built frontend from `dist`.
 
@@ -238,8 +358,6 @@ Do not place private server credentials in variables prefixed with `VITE_`; Vite
 
 ## Documentation
 
-Detailed technical and operational documentation is available in the `docs/` directory:
-
 - [Setup & Operational Runbook](./docs/SETUP_AND_RUNBOOK.md) — installation, environment configuration, operating modes, and troubleshooting.
 - [API Documentation](./docs/API_DOCUMENTATION.md) — REST API overview, endpoints, request expectations, and OpenAPI endpoint.
 - [Security & Compliance](./docs/SECURITY_AND_COMPLIANCE.md) — privacy controls, PII redaction, authentication, RBAC, audit events, and analytical guardrails.
@@ -263,13 +381,13 @@ These safeguards do not by themselves establish legal compliance or production r
 
 ## API overview
 
-The local API base URL is:
+Local API base URL:
 
 ```text
 http://localhost:3000
 ```
 
-The OpenAPI specification is exposed at:
+OpenAPI specification:
 
 ```text
 GET /api/v1/openapi.json
@@ -292,14 +410,13 @@ The `lint` script currently performs TypeScript type checking; ESLint is a separ
 
 ## Roadmap
 
-Potential next steps for the project include:
-
+- Add a recorded 3D scene GIF/video to the README media gallery.
+- Capture current, real application screenshots for the dashboard, analytics, map, and action center.
 - Expand automated tests for API permissions, ingestion validation, and environment switching.
 - Add deployment-specific setup guides and a safe secrets-management workflow.
 - Improve observability, structured logging, and operational health checks.
 - Validate forecasting and clustering approaches against representative, approved datasets.
 - Conduct accessibility, security, and privacy reviews before any real-world pilot.
-- Add clear sample datasets that contain synthetic, non-personal information.
 
 ## Contributing
 
