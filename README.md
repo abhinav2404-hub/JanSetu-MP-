@@ -62,11 +62,11 @@ Instead of treating every complaint as an isolated ticket, JanSetu MP brings tog
 The repository includes supporting visual assets used by the application. These are product illustrations and outcome visuals, not a substitute for a fresh screenshot of every application screen.
 
 <p align="center">
-  <img src="./public/images/outcome_preview.png" alt="JanSetu MP outcome preview visual" width="88%" />
+  <img src="./public/images/jansetu-executive-dashboard.webp" alt="JanSetu MP Executive Governance Dashboard showing demo-mode KPIs, grievance volume trend, and department distribution" width="100%" />
 </p>
 
 <p align="center">
-  <em>Outcome preview visual included in the repository's public image assets.</em>
+  <em>Executive Governance Dashboard · DEMO MODE · Illustrative synthetic five-district pilot data.</em>
 </p>
 
 ## Why JanSetu MP?
